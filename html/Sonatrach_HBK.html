@@ -514,6 +514,48 @@ body::before{
 /* ── DIVIDER ── */
 .divider{height:1px;background:linear-gradient(90deg,transparent,rgba(232,119,34,0.2),transparent);margin:4px 0 16px;}
 
+/* ── PAGINATION ── */
+.pagination{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;}
+.pagination button{
+  background:var(--glass);border:1px solid var(--border);color:var(--text);
+  padding:6px 12px;border-radius:6px;cursor:pointer;font-size:11px;
+  font-family:'Montserrat',sans-serif;transition:all .2s;
+}
+.pagination button:hover{background:rgba(232,119,34,0.15);border-color:var(--orange);}
+.pagination button.active{background:var(--orange);color:#fff;border-color:var(--orange);}
+.pagination button:disabled{opacity:0.3;cursor:not-allowed;}
+.pagination .page-info{font-size:11px;color:var(--muted);margin:0 8px;}
+
+/* ── SORTABLE COLUMNS ── */
+.sortable{cursor:pointer;user-select:none;transition:color .2s;}
+.sortable:hover{color:var(--orange);}
+.sort-icon{font-size:10px;margin-left:4px;opacity:0.5;}
+.sortable.sort-asc .sort-icon,.sortable.sort-desc .sort-icon{opacity:1;color:var(--orange);}
+.sortable.sort-asc .sort-icon::after{content:'\u2191';}
+.sortable.sort-desc .sort-icon::after{content:'\u2193';}
+
+/* ── LOADING SPINNER ── */
+.loading-spinner{
+  text-align:center;padding:30px;color:var(--muted);
+  font-size:13px;animation:pulse 1.5s ease-in-out infinite;
+}
+@keyframes pulse{0%,100%{opacity:1;}50%{opacity:0.4;}}
+
+/* ── ERROR MESSAGE ── */
+.error-message{
+  text-align:center;padding:20px;color:#E24B4A;
+  background:rgba(226,75,74,0.1);border:1px solid rgba(226,75,74,0.2);
+  border-radius:8px;font-size:12px;margin:10px 0;
+}
+
+/* ── INV DATE INPUTS ── */
+.inv-controls input[type="date"]{
+  background:var(--glass);border:1px solid var(--border);color:var(--text);
+  padding:7px 10px;border-radius:8px;font-size:11px;
+  font-family:'Montserrat',sans-serif;
+}
+.inv-controls input[type="date"]::-webkit-calendar-picker-indicator{filter:invert(0.8);}
+
 </style>
 </head>
 <body>
@@ -562,7 +604,7 @@ body::before{
       </div>
 
       <div class="nav-section">Système</div>
-      <div class="nav-item" onclick="openPBI()">
+      <div class="nav-item" onclick="showPage('powerbi',this)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
         <div><div class="nav-label">Power BI</div><div class="nav-sub">Rapport intégré</div></div>
       </div>
@@ -748,15 +790,15 @@ body::before{
 
         <div class="alert-kpis">
           <div class="alert-kpi red glass-card">
-            <div class="alert-kpi-val">1 298</div>
+            <div class="alert-kpi-val" id="alert-kpi-ruptures">0</div>
             <div class="alert-kpi-lbl">Ruptures Totales</div>
           </div>
           <div class="alert-kpi amber glass-card">
-            <div class="alert-kpi-val">12 900</div>
+            <div class="alert-kpi-val" id="alert-kpi-critical">0</div>
             <div class="alert-kpi-lbl">Stock Critique</div>
           </div>
           <div class="alert-kpi blue glass-card">
-            <div class="alert-kpi-val">4 200</div>
+            <div class="alert-kpi-val" id="alert-kpi-ancien">0</div>
             <div class="alert-kpi-lbl">Ancien Stock</div>
           </div>
         </div>
@@ -768,25 +810,50 @@ body::before{
           <button class="filter-btn" onclick="filterAlerts('ancien',this)">📦 Ancien Stock</button>
         </div>
 
-        <div class="alert-list" id="alert-list"></div>
+        <div class="inv-controls" style="margin-top:12px;">
+          <div class="search-wrap">
+            <span class="search-icon">🔍</span>
+            <input class="inv-search" id="alert-search" type="text" placeholder="Rechercher par code ou nom..." oninput="loadAlertsFromAPI()"/>
+          </div>
+          <select class="inv-select" id="alert-category" onchange="loadAlertsFromAPI()">
+            <option value="">Toutes les catégories</option>
+          </select>
+          <input type="date" class="inv-search" id="alert-date-from" style="width:150px;" onchange="loadAlertsFromAPI()" title="Date début"/>
+          <input type="date" class="inv-search" id="alert-date-to" style="width:150px;" onchange="loadAlertsFromAPI()" title="Date fin"/>
+        </div>
+
+        <div class="alert-list" id="alert-list"><div class="loading-spinner">Chargement des alertes...</div></div>
+
+        <div class="pagination" id="alert-pagination" style="margin-top:12px;"></div>
 
       </div><!-- /alerts -->
 
       <!-- ═══════════════════ PAGE: INVENTORY ═══════════════════ -->
       <div class="page" id="page-inventory">
 
-        <div class="section-label">Inventaire Complet — 33 718 Articles</div>
+        <div class="section-label" id="inv-section-label">Inventaire Complet — 33 718 Articles</div>
 
         <div class="inv-controls">
           <div class="search-wrap">
             <span class="search-icon">🔍</span>
-            <input class="inv-search" id="tbl-search" type="text" placeholder="Rechercher par code ou désignation..." oninput="filterTable()"/>
+            <input class="inv-search" id="tbl-search" type="text" placeholder="Rechercher par code ou désignation..." oninput="debounceLoadInventory()"/>
           </div>
-          <select class="inv-select" id="tbl-filter" onchange="filterTable()">
+          <select class="inv-select" id="tbl-filter" onchange="loadInventoryFromAPI()">
             <option value="all">Tous les statuts</option>
             <option value="zero">Rupture (Qté = 0)</option>
             <option value="low">Critique (Qté 1–3)</option>
             <option value="ok">Disponible (Qté &gt; 3)</option>
+          </select>
+          <select class="inv-select" id="tbl-category" onchange="loadInventoryFromAPI()">
+            <option value="">Toutes les catégories</option>
+          </select>
+          <input type="date" class="inv-search" id="inv-date-from" style="width:150px;" onchange="loadInventoryFromAPI()" title="Date début"/>
+          <input type="date" class="inv-search" id="inv-date-to" style="width:150px;" onchange="loadInventoryFromAPI()" title="Date fin"/>
+          <select class="inv-select" id="tbl-limit" onchange="loadInventoryFromAPI()" style="width:100px;">
+            <option value="50">50 / page</option>
+            <option value="100" selected>100 / page</option>
+            <option value="200">200 / page</option>
+            <option value="500">500 / page</option>
           </select>
         </div>
 
@@ -794,19 +861,97 @@ body::before{
           <table class="inv-table">
             <thead>
               <tr>
-                <th>Code Article</th>
-                <th>Désignation</th>
-                <th style="text-align:center;">Quantité</th>
-                <th>Statut</th>
-                <th>Dernier Mvt</th>
+                <th class="sortable" data-sort="code" onclick="sortInventory('code',this)">Code Article <span class="sort-icon">↕</span></th>
+                <th class="sortable" data-sort="name" onclick="sortInventory('name',this)">Désignation <span class="sort-icon">↕</span></th>
+                <th class="sortable" data-sort="qty" onclick="sortInventory('qty',this)" style="text-align:center;">Quantité <span class="sort-icon">↕</span></th>
+                <th>Catégorie</th>
+                <th class="sortable" data-sort="status" onclick="sortInventory('status',this)">Statut <span class="sort-icon">↕</span></th>
+                <th class="sortable" data-sort="date" onclick="sortInventory('date',this)">Dernier Mvt <span class="sort-icon">↕</span></th>
               </tr>
             </thead>
-            <tbody id="inv-tbody"></tbody>
+            <tbody id="inv-tbody"><tr><td colspan="6" class="loading-spinner">Chargement...</td></tr></tbody>
           </table>
         </div>
         <div class="tbl-info" id="tbl-info"></div>
+        <div class="pagination" id="inv-pagination" style="margin-top:8px;"></div>
 
       </div><!-- /inventory -->
+
+      <!-- ═══════════════════ PAGE: POWER BI ═══════════════════ -->
+      <div class="page" id="page-powerbi">
+        <div class="section-label">Power BI — Tableau de Bord Interactif</div>
+
+        <div class="pbi-kpis" style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px;">
+          <div class="glass-card" style="padding:16px;text-align:center;">
+            <div style="font-size:28px;font-weight:700;color:var(--orange);" id="pbi-total-articles">—</div>
+            <div style="font-size:11px;color:var(--muted);">Total Articles</div>
+          </div>
+          <div class="glass-card" style="padding:16px;text-align:center;">
+            <div style="font-size:28px;font-weight:700;color:#E24B4A;" id="pbi-ruptures">—</div>
+            <div style="font-size:11px;color:var(--muted);">Ruptures</div>
+          </div>
+          <div class="glass-card" style="padding:16px;text-align:center;">
+            <div style="font-size:28px;font-weight:700;color:#F59A3B;" id="pbi-critical">—</div>
+            <div style="font-size:11px;color:var(--muted);">Stock Critique</div>
+          </div>
+          <div class="glass-card" style="padding:16px;text-align:center;">
+            <div style="font-size:28px;font-weight:700;color:#1D9E75;" id="pbi-healthy">—</div>
+            <div style="font-size:11px;color:var(--muted);">Stock OK</div>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px;">
+          <div class="glass-card" style="padding:16px;">
+            <div style="font-size:13px;font-weight:600;margin-bottom:10px;">📈 Tendance Mensuelle des Mouvements</div>
+            <div style="height:240px;"><canvas id="pbiTrendChart"></canvas></div>
+          </div>
+          <div class="glass-card" style="padding:16px;">
+            <div style="font-size:13px;font-weight:600;margin-bottom:10px;">📦 Répartition par Statut</div>
+            <div style="height:240px;"><canvas id="pbiStatusChart"></canvas></div>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px;">
+          <div class="glass-card" style="padding:16px;">
+            <div style="font-size:13px;font-weight:600;margin-bottom:10px;">🏆 Top 10 Articles Consommés</div>
+            <div style="height:280px;"><canvas id="pbiTopConsumedChart"></canvas></div>
+          </div>
+          <div class="glass-card" style="padding:16px;">
+            <div style="font-size:13px;font-weight:600;margin-bottom:10px;">🔄 Taux de Rotation & Top Catégories</div>
+            <div style="height:280px;"><canvas id="pbiCategoryChart"></canvas></div>
+          </div>
+        </div>
+
+        <div class="glass-card" style="padding:16px;margin-bottom:16px;">
+          <div style="font-size:13px;font-weight:600;margin-bottom:10px;">🚨 Résumé des Alertes</div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;">
+            <div style="background:rgba(226,75,74,0.15);border:1px solid rgba(226,75,74,0.3);border-radius:8px;padding:14px;text-align:center;">
+              <div style="font-size:24px;font-weight:700;color:#E24B4A;" id="pbi-alert-rupture">—</div>
+              <div style="font-size:11px;color:var(--muted);">Articles en Rupture</div>
+            </div>
+            <div style="background:rgba(245,154,59,0.15);border:1px solid rgba(245,154,59,0.3);border-radius:8px;padding:14px;text-align:center;">
+              <div style="font-size:24px;font-weight:700;color:#F59A3B;" id="pbi-alert-warning">—</div>
+              <div style="font-size:11px;color:var(--muted);">Articles Critique</div>
+            </div>
+            <div style="background:rgba(29,158,117,0.15);border:1px solid rgba(29,158,117,0.3);border-radius:8px;padding:14px;text-align:center;">
+              <div style="font-size:24px;font-weight:700;color:#1D9E75;" id="pbi-alert-healthy">—</div>
+              <div style="font-size:11px;color:var(--muted);">Articles Sains</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="glass-card" style="padding:16px;">
+          <div style="font-size:13px;font-weight:600;margin-bottom:10px;">📊 Intégration Power BI Embedded</div>
+          <div style="color:var(--muted);font-size:12px;padding:20px;text-align:center;background:rgba(0,0,0,0.2);border-radius:8px;">
+            <p style="margin-bottom:8px;">Pour intégrer un rapport Power BI Embedded :</p>
+            <p>1. Configurez un Service Principal dans Azure AD</p>
+            <p>2. Ajoutez les variables <code>POWERBI_CLIENT_ID</code>, <code>POWERBI_CLIENT_SECRET</code>, <code>POWERBI_TENANT_ID</code> dans le fichier <code>.env</code></p>
+            <p>3. L'iframe d'embed sera automatiquement activé ci-dessous</p>
+            <div id="pbi-embed-container" style="margin-top:16px;"></div>
+          </div>
+        </div>
+
+      </div><!-- /powerbi -->
 
     </div><!-- /content -->
   </div><!-- /main -->
@@ -816,7 +961,7 @@ body::before{
 /* ════════════════════════════════════════════
    DATA
 ════════════════════════════════════════════ */
-const API_BASE = 'http://localhost:3002';
+const API_BASE = 'http://localhost:3003';
 let KPI={inventoryValueMDZ:1103,totalArticles:31354,movements2025:6598,ruptures:1298,critical:12900,oldStock:4200};
 let MONTHLY_MS=[423146,572500,363304,361138,345796,396948,443670,384701,581824,357530,322373,372945];
 let MONTHS=['Jan','Fév','Mar','Avr','Mai','Jun','Jul','Aoû','Sep','Oct','Nov','Déc'];
@@ -1020,10 +1165,11 @@ const aiBarChart=new Chart(document.getElementById('aiBarChart'),{
    NAVIGATION
 ════════════════════════════════════════════ */
 const PAGE_META={
-  dashboard:{title:'Dashboard — Stock HBK',sub:'Données réelles · 31 354 articles · Inventaire 2025'},
+  dashboard:{title:'Dashboard — Stock HBK',sub:'Données réelles · 33 718 articles · Inventaire 2025'},
   analytics:{title:'Analyse IA — Story Telling',sub:'Posez vos questions sur les données stock HBK'},
-  alerts:{title:'Alertes — Ruptures & Stock Critique',sub:'1 298 ruptures · 12 900 articles sous seuil · Action requise'},
-  inventory:{title:'Inventaire complet HBK',sub:'33 718 lignes · Recherche et filtres'}
+  alerts:{title:'Alertes — Ruptures & Stock Critique',sub:'Filtrage, recherche, badges couleur'},
+  inventory:{title:'Inventaire complet HBK',sub:'33 718 lignes · Recherche, filtres, tri, pagination'},
+  powerbi:{title:'Power BI — Tableau de Bord',sub:'Vue interactive · Données réelles HBK 2025'},
 };
 
 function showPage(id,navEl){
@@ -1034,11 +1180,9 @@ function showPage(id,navEl){
   if(navEl)navEl.classList.add('active');
   const m=PAGE_META[id];
   if(m){document.getElementById('page-title').textContent=m.title;document.getElementById('page-sub').textContent=m.sub;}
-  if(id==='inventory')buildTable('','all');
-}
-
-function openPBI(){
-  alert('Pour intégrer Power BI :\n1. Publiez sur app.powerbi.com\n2. Fichier → Intégrer → Site web\n3. Copiez l\'URL src\n4. Remplacez le bloc .pbi-frame dans le HTML');
+  if(id==='inventory') loadInventoryFromAPI();
+  if(id==='alerts') loadAlertsFromAPI();
+  if(id==='powerbi') loadPowerBIData();
 }
 
 async function apiFetch(path, options={}){
@@ -1130,31 +1274,109 @@ async function loadDashboardData(){
 }
 
 /* ════════════════════════════════════════════
-   ALERTS
+   ALERTS — with API, search, filter, pagination
 ════════════════════════════════════════════ */
-function renderAlerts(filter){
-  const list=document.getElementById('alert-list');
-  if(!list)return;
-  const items=filter==='all'?ALERT_ITEMS:ALERT_ITEMS.filter(a=>a.type===filter);
-  list.innerHTML=items.map(a=>`
+let alertCurrentPage = 1;
+let alertCurrentType = 'all';
+
+async function loadAlertsFromAPI(page) {
+  const list = document.getElementById('alert-list');
+  if (!list) return;
+  list.innerHTML = '<div class="loading-spinner">Chargement des alertes...</div>';
+
+  if (page) alertCurrentPage = page;
+  const search = document.getElementById('alert-search')?.value || '';
+  const category = document.getElementById('alert-category')?.value || '';
+  const dateFrom = document.getElementById('alert-date-from')?.value || '';
+  const dateTo = document.getElementById('alert-date-to')?.value || '';
+
+  const params = new URLSearchParams({
+    type: alertCurrentType,
+    page: alertCurrentPage,
+    limit: 50,
+  });
+  if (search) params.set('search', search);
+  if (category) params.set('category', category);
+  if (dateFrom) params.set('dateFrom', dateFrom);
+  if (dateTo) params.set('dateTo', dateTo);
+
+  try {
+    const data = await apiFetch('/api/alerts?' + params.toString());
+    const items = data.data || [];
+
+    document.getElementById('alert-kpi-ruptures').textContent = Number(data.summary?.ruptures || 0).toLocaleString('fr-FR');
+    document.getElementById('alert-kpi-critical').textContent = Number(data.summary?.critical || 0).toLocaleString('fr-FR');
+    document.getElementById('alert-kpi-ancien').textContent = Number(data.summary?.ancien || 0).toLocaleString('fr-FR');
+
+    const catSelect = document.getElementById('alert-category');
+    if (catSelect && catSelect.options.length <= 1 && data.categories) {
+      data.categories.forEach(cat => {
+        const opt = document.createElement('option');
+        opt.value = cat; opt.textContent = cat;
+        catSelect.appendChild(opt);
+      });
+    }
+
+    if (items.length === 0) {
+      list.innerHTML = '<div style="text-align:center;color:var(--muted);padding:20px;">Aucune alerte trouvee.</div>';
+    } else {
+      list.innerHTML = items.map(a => {
+        const iconClass = a.type === 'rupture' ? 'red' : (a.type === 'critique' ? 'amber' : 'blue');
+        const icon = a.type === 'rupture' ? '\u{1F534}' : (a.type === 'critique' ? '\u26A0\uFE0F' : '\u{1F4E6}');
+        const badgeClass = a.type === 'rupture' ? 'red' : (a.type === 'critique' ? 'amber' : 'blue');
+        const badgeLabel = a.type === 'rupture' ? 'RUPTURE' : (a.type === 'critique' ? 'CRITIQUE' : 'ANCIEN STOCK');
+        return `
+          <div class="alert-item">
+            <div class="alert-icon ${iconClass}">${icon}</div>
+            <div class="alert-content">
+              <div class="alert-name">${a.code} \u2014 ${a.name}</div>
+              <div class="alert-detail">Quantite : <strong style="color:${a.qty === 0 ? '#E24B4A' : (a.qty <= 3 ? '#F59A3B' : '#1D9E75')}">${a.qty}</strong> \u00b7 ${a.category || ''} \u00b7 Dernier inventaire : ${a.date}</div>
+              <div class="alert-meta">
+                <span class="badge ${badgeClass}">${badgeLabel}</span>
+                <span class="alert-loc">${a.location || ''}</span>
+              </div>
+            </div>
+            ${a.canOrder ? `<button class="order-btn" onclick="commander('${a.code}','${(a.name || '').replace(/'/g, "\\'")}')">Commander \u2197</button>` : ''}
+          </div>`;
+      }).join('');
+    }
+
+    renderPagination('alert-pagination', data.page || 1, data.pages || 1, data.total || 0, (p) => loadAlertsFromAPI(p));
+  } catch (err) {
+    list.innerHTML = `<div class="error-message">Erreur chargement alertes: ${err.message}</div>`;
+    renderAlertsFallback();
+  }
+}
+
+function renderAlertsFallback() {
+  const list = document.getElementById('alert-list');
+  if (!list) return;
+  const items = alertCurrentType === 'all' ? ALERT_ITEMS : ALERT_ITEMS.filter(a => a.type === alertCurrentType);
+  list.innerHTML = items.map(a => `
     <div class="alert-item">
-      <div class="alert-icon ${a.iconClass}">${a.icon}</div>
+      <div class="alert-icon ${a.iconClass || 'red'}">${a.icon || '\u{1F534}'}</div>
       <div class="alert-content">
-        <div class="alert-name">${a.code} — ${a.name}</div>
-        <div class="alert-detail">Quantité : <strong>${a.qty}</strong> · Dernier inventaire : ${a.date}</div>
+        <div class="alert-name">${a.code} \u2014 ${a.name}</div>
+        <div class="alert-detail">Quantite : <strong>${a.qty}</strong> \u00b7 Dernier inventaire : ${a.date}</div>
         <div class="alert-meta">
-          <span class="badge ${a.badgeClass}">${a.badgeLabel}</span>
-          <span class="alert-loc">${a.location}</span>
+          <span class="badge ${a.badgeClass || 'red'}">${a.badgeLabel || 'ALERTE'}</span>
+          <span class="alert-loc">${a.location || ''}</span>
         </div>
       </div>
-      ${a.canOrder?`<button class="order-btn" onclick="commander('${a.code}','${a.name.replace(/'/g,"\\'")}')">Commander ↗</button>`:''}
     </div>`).join('');
 }
 
-function filterAlerts(type,btn){
-  document.querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('active'));
+function filterAlerts(type, btn) {
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
-  renderAlerts(type);
+  alertCurrentType = type;
+  alertCurrentPage = 1;
+  loadAlertsFromAPI();
+}
+
+function renderAlerts(filter) {
+  alertCurrentType = filter || 'all';
+  loadAlertsFromAPI();
 }
 
 function commander(code,name){
@@ -1169,39 +1391,184 @@ function commander(code,name){
 }
 
 /* ════════════════════════════════════════════
-   INVENTORY
+   INVENTORY — API-driven, sortable, paginated
 ════════════════════════════════════════════ */
-function getStatusBadge(qty){
-  if(qty===0)return['RUPTURE','red','#E24B4A'];
-  if(qty<=3)return['CRITIQUE','amber','#F59A3B'];
-  return['OK','green','#1D9E75'];
+let invCurrentPage = 1;
+let invSortField = '';
+let invSortOrder = 'asc';
+let invDebounceTimer = null;
+
+function getStatusBadge(qty) {
+  if (qty === 0) return ['RUPTURE', 'red', '#E24B4A'];
+  if (qty <= 3) return ['CRITIQUE', 'amber', '#F59A3B'];
+  return ['OK', 'green', '#1D9E75'];
 }
 
-function buildTable(search,filter){
-  const q=(search||'').toLowerCase();
-  const filtered=INV_DATA.filter(([code,name,qty])=>{
-    const ms=!q||code.toLowerCase().includes(q)||name.toLowerCase().includes(q);
-    const mf=filter==='all'||(filter==='zero'&&qty===0)||(filter==='low'&&qty>=1&&qty<=3)||(filter==='ok'&&qty>3);
-    return ms&&mf;
+function debounceLoadInventory() {
+  clearTimeout(invDebounceTimer);
+  invDebounceTimer = setTimeout(() => {
+    invCurrentPage = 1;
+    loadInventoryFromAPI();
+  }, 300);
+}
+
+async function loadInventoryFromAPI(page) {
+  const tbody = document.getElementById('inv-tbody');
+  if (!tbody) return;
+  tbody.innerHTML = '<tr><td colspan="6" class="loading-spinner">Chargement...</td></tr>';
+
+  if (page) invCurrentPage = page;
+  const search = document.getElementById('tbl-search')?.value || '';
+  const filter = document.getElementById('tbl-filter')?.value || 'all';
+  const category = document.getElementById('tbl-category')?.value || '';
+  const dateFrom = document.getElementById('inv-date-from')?.value || '';
+  const dateTo = document.getElementById('inv-date-to')?.value || '';
+  const limit = document.getElementById('tbl-limit')?.value || '100';
+
+  const params = new URLSearchParams({
+    page: invCurrentPage,
+    limit: limit,
+    filter: filter,
   });
-  const tbody=document.getElementById('inv-tbody');
-  if(!tbody)return;
-  tbody.innerHTML=filtered.slice(0,50).map(([code,name,qty,date])=>{
-    const[label,cls,color]=getStatusBadge(qty);
-    return`<tr>
+  if (search) params.set('search', search);
+  if (category) params.set('category', category);
+  if (dateFrom) params.set('dateFrom', dateFrom);
+  if (dateTo) params.set('dateTo', dateTo);
+  if (invSortField) {
+    params.set('sort', invSortField);
+    params.set('order', invSortOrder);
+  }
+
+  try {
+    const data = await apiFetch('/api/inventory?' + params.toString());
+    const items = data.data || [];
+
+    const catSelect = document.getElementById('tbl-category');
+    if (catSelect && catSelect.options.length <= 1 && data.categories) {
+      data.categories.forEach(cat => {
+        const opt = document.createElement('option');
+        opt.value = cat; opt.textContent = cat;
+        catSelect.appendChild(opt);
+      });
+    }
+
+    const sectionLabel = document.getElementById('inv-section-label');
+    if (sectionLabel) sectionLabel.textContent = `Inventaire Complet \u2014 ${Number(data.totalAll || 33718).toLocaleString('fr-FR')} Articles`;
+
+    if (items.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:20px;">Aucun article trouve.</td></tr>';
+    } else {
+      tbody.innerHTML = items.map(item => {
+        const [label, cls, color] = getStatusBadge(item.qty);
+        return `<tr>
+          <td style="font-family:monospace;font-size:10px;color:rgba(232,119,34,0.8);">${item.code}</td>
+          <td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${item.name}">${item.name}</td>
+          <td style="text-align:center;font-weight:700;color:${color};">${item.qty}</td>
+          <td style="font-size:10px;color:var(--muted);">${item.category || ''}</td>
+          <td><span class="badge ${cls}">${label}</span></td>
+          <td style="color:rgba(242,237,230,0.4);">${item.date}</td>
+        </tr>`;
+      }).join('');
+    }
+
+    const info = document.getElementById('tbl-info');
+    if (info) info.textContent = `Page ${data.page} / ${data.pages} \u2014 ${items.length} articles affich\u00e9s sur ${Number(data.total).toLocaleString('fr-FR')} filtr\u00e9s (${Number(data.totalAll).toLocaleString('fr-FR')} au total)`;
+
+    renderPagination('inv-pagination', data.page || 1, data.pages || 1, data.total || 0, (p) => loadInventoryFromAPI(p));
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="6" class="error-message">Erreur: ${err.message}</td></tr>`;
+    buildTableFallback(search, filter);
+  }
+}
+
+function buildTableFallback(search, filter) {
+  const q = (search || '').toLowerCase();
+  const filtered = INV_DATA.filter(([code, name, qty]) => {
+    const ms = !q || code.toLowerCase().includes(q) || name.toLowerCase().includes(q);
+    const mf = filter === 'all' || (filter === 'zero' && qty === 0) || (filter === 'low' && qty >= 1 && qty <= 3) || (filter === 'ok' && qty > 3);
+    return ms && mf;
+  });
+  const tbody = document.getElementById('inv-tbody');
+  if (!tbody) return;
+  tbody.innerHTML = filtered.slice(0, 50).map(([code, name, qty, date]) => {
+    const [label, cls, color] = getStatusBadge(qty);
+    return `<tr>
       <td style="font-family:monospace;font-size:10px;color:rgba(232,119,34,0.8);">${code}</td>
       <td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${name}">${name}</td>
       <td style="text-align:center;font-weight:700;color:${color};">${qty}</td>
+      <td></td>
       <td><span class="badge ${cls}">${label}</span></td>
       <td style="color:rgba(242,237,230,0.4);">${date}</td>
     </tr>`;
   }).join('');
-  const info=document.getElementById('tbl-info');
-  if(info)info.textContent=`Affichage de ${Math.min(50,filtered.length)} articles sur ${filtered.length} filtrés (33 718 articles au total dans HBK)`;
 }
 
-function filterTable(){
-  buildTable(document.getElementById('tbl-search').value,document.getElementById('tbl-filter').value);
+function sortInventory(field, thEl) {
+  if (invSortField === field) {
+    invSortOrder = invSortOrder === 'asc' ? 'desc' : 'asc';
+  } else {
+    invSortField = field;
+    invSortOrder = 'asc';
+  }
+  document.querySelectorAll('.sortable').forEach(th => th.classList.remove('sort-asc', 'sort-desc'));
+  thEl.classList.add(invSortOrder === 'asc' ? 'sort-asc' : 'sort-desc');
+  invCurrentPage = 1;
+  loadInventoryFromAPI();
+}
+
+function filterTable() {
+  invCurrentPage = 1;
+  loadInventoryFromAPI();
+}
+
+function buildTable(search, filter) {
+  loadInventoryFromAPI();
+}
+
+/* ════════════════════════════════════════════
+   PAGINATION HELPER
+════════════════════════════════════════════ */
+function renderPagination(containerId, currentPage, totalPages, totalItems, onPageClick) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+
+  if (totalPages <= 1) { container.innerHTML = ''; return; }
+
+  let html = '';
+  html += `<button ${currentPage <= 1 ? 'disabled' : ''} onclick="void(0)">&#171; Prec</button>`;
+
+  const maxButtons = 7;
+  let startPage = Math.max(1, currentPage - Math.floor(maxButtons / 2));
+  let endPage = Math.min(totalPages, startPage + maxButtons - 1);
+  if (endPage - startPage < maxButtons - 1) startPage = Math.max(1, endPage - maxButtons + 1);
+
+  if (startPage > 1) html += `<button onclick="void(0)">1</button>`;
+  if (startPage > 2) html += `<span class="page-info">\u2026</span>`;
+
+  for (let p = startPage; p <= endPage; p++) {
+    html += `<button class="${p === currentPage ? 'active' : ''}" onclick="void(0)">${p}</button>`;
+  }
+
+  if (endPage < totalPages - 1) html += `<span class="page-info">\u2026</span>`;
+  if (endPage < totalPages) html += `<button onclick="void(0)">${totalPages}</button>`;
+
+  html += `<button ${currentPage >= totalPages ? 'disabled' : ''} onclick="void(0)">Suiv &#187;</button>`;
+  html += `<span class="page-info">${Number(totalItems).toLocaleString('fr-FR')} r\u00e9sultats</span>`;
+
+  container.innerHTML = html;
+
+  container.querySelectorAll('button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (btn.disabled) return;
+      const text = btn.textContent.trim();
+      if (text.includes('Prec')) onPageClick(currentPage - 1);
+      else if (text.includes('Suiv')) onPageClick(currentPage + 1);
+      else {
+        const pageNum = parseInt(text, 10);
+        if (!isNaN(pageNum)) onPageClick(pageNum);
+      }
+    });
+  });
 }
 
 /* ════════════════════════════════════════════
@@ -1272,6 +1639,161 @@ async function askAI(){
     }
   }catch(e){
     body.innerHTML='Erreur IA interne. Vérifiez que vous etes connecte(e) et que le backend est actif sur http://localhost:3003.';
+  }
+}
+
+/* ════════════════════════════════════════════
+   POWER BI DASHBOARD
+════════════════════════════════════════════ */
+let pbiChartsInitialized = false;
+let pbiTrendChart = null;
+let pbiStatusChart = null;
+let pbiTopConsumedChart = null;
+let pbiCategoryChart = null;
+
+async function loadPowerBIData() {
+  try {
+    const data = await apiFetch('/api/dashboard/overview');
+    const d = data.data;
+    if (!d) return;
+
+    document.getElementById('pbi-total-articles').textContent = Number(d.overview.totalArticles).toLocaleString('fr-FR');
+    document.getElementById('pbi-ruptures').textContent = Number(d.overview.ruptures).toLocaleString('fr-FR');
+    document.getElementById('pbi-critical').textContent = Number(d.overview.critical).toLocaleString('fr-FR');
+    document.getElementById('pbi-healthy').textContent = Number(d.overview.healthy).toLocaleString('fr-FR');
+    document.getElementById('pbi-alert-rupture').textContent = Number(d.alertsSummary.ruptures).toLocaleString('fr-FR');
+    document.getElementById('pbi-alert-warning').textContent = Number(d.alertsSummary.critical).toLocaleString('fr-FR');
+    document.getElementById('pbi-alert-healthy').textContent = Number(d.alertsSummary.healthy).toLocaleString('fr-FR');
+
+    if (pbiChartsInitialized) {
+      updatePBICharts(d);
+    } else {
+      initPBICharts(d);
+      pbiChartsInitialized = true;
+    }
+  } catch (err) {
+    console.warn('[PBI] Error loading dashboard data:', err.message);
+  }
+}
+
+function initPBICharts(d) {
+  const chartOpts = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { labels: { color: TICK, font: FONT } } },
+  };
+
+  pbiTrendChart = new Chart(document.getElementById('pbiTrendChart'), {
+    type: 'line',
+    data: {
+      labels: d.monthlyTrend.map(m => m.month),
+      datasets: [{
+        label: 'Mouvements',
+        data: d.monthlyTrend.map(m => m.count),
+        borderColor: '#E87722',
+        backgroundColor: 'rgba(232,119,34,0.15)',
+        tension: 0.4,
+        pointRadius: 4,
+        pointBackgroundColor: '#E87722',
+        borderWidth: 2,
+        fill: true,
+      }, {
+        label: 'Valeur (M DZD)',
+        data: d.monthlyTrend.map(m => Math.round(m.value / 1000000)),
+        borderColor: '#378ADD',
+        backgroundColor: 'rgba(55,138,221,0.1)',
+        tension: 0.4,
+        pointRadius: 3,
+        borderWidth: 2,
+        fill: false,
+        yAxisID: 'y1',
+      }],
+    },
+    options: {
+      ...chartOpts,
+      scales: {
+        x: { grid: { color: GRID }, ticks: { color: TICK, font: FONT } },
+        y: { grid: { color: GRID }, ticks: { color: TICK, font: FONT }, title: { display: true, text: 'Mouvements', color: TICK } },
+        y1: { position: 'right', grid: { display: false }, ticks: { color: '#378ADD', font: FONT }, title: { display: true, text: 'M DZD', color: '#378ADD' } },
+      },
+    },
+  });
+
+  pbiStatusChart = new Chart(document.getElementById('pbiStatusChart'), {
+    type: 'doughnut',
+    data: {
+      labels: ['Rupture', 'Critique', 'OK'],
+      datasets: [{
+        data: [d.overview.ruptures, d.overview.critical, d.overview.healthy],
+        backgroundColor: ['#E24B4A', '#F59A3B', '#1D9E75'],
+        borderWidth: 0,
+      }],
+    },
+    options: {
+      ...chartOpts,
+      cutout: '60%',
+      plugins: {
+        ...chartOpts.plugins,
+        legend: { position: 'bottom', labels: { color: TICK, font: FONT, padding: 15 } },
+      },
+    },
+  });
+
+  const topConsumed = (d.topConsumed || []).slice(0, 10);
+  pbiTopConsumedChart = new Chart(document.getElementById('pbiTopConsumedChart'), {
+    type: 'bar',
+    data: {
+      labels: topConsumed.map(t => t.code),
+      datasets: [{
+        label: 'Nb Mouvements',
+        data: topConsumed.map(t => t.count),
+        backgroundColor: '#E87722',
+        borderRadius: 5,
+      }],
+    },
+    options: {
+      ...chartOpts,
+      indexAxis: 'y',
+      scales: {
+        x: { grid: { color: GRID }, ticks: { color: TICK, font: FONT } },
+        y: { grid: { display: false }, ticks: { color: TICK, font: { size: 9, family: 'Montserrat' } } },
+      },
+    },
+  });
+
+  const topCats = (d.topCategories || []).slice(0, 10);
+  const catColors = ['#E87722', '#378ADD', '#1D9E75', '#D85A30', '#888780', '#7F77DD', '#E24B4A', '#5DADE2', '#AF7AC5', '#F39C12'];
+  pbiCategoryChart = new Chart(document.getElementById('pbiCategoryChart'), {
+    type: 'bar',
+    data: {
+      labels: topCats.map(c => c.name),
+      datasets: [{
+        label: 'Nb Articles',
+        data: topCats.map(c => c.count),
+        backgroundColor: catColors,
+        borderRadius: 5,
+      }],
+    },
+    options: {
+      ...chartOpts,
+      scales: {
+        x: { grid: { display: false }, ticks: { color: TICK, font: { size: 9, family: 'Montserrat' }, maxRotation: 45 } },
+        y: { grid: { color: GRID }, ticks: { color: TICK, font: FONT } },
+      },
+    },
+  });
+}
+
+function updatePBICharts(d) {
+  if (pbiTrendChart) {
+    pbiTrendChart.data.labels = d.monthlyTrend.map(m => m.month);
+    pbiTrendChart.data.datasets[0].data = d.monthlyTrend.map(m => m.count);
+    pbiTrendChart.data.datasets[1].data = d.monthlyTrend.map(m => Math.round(m.value / 1000000));
+    pbiTrendChart.update();
+  }
+  if (pbiStatusChart) {
+    pbiStatusChart.data.datasets[0].data = [d.overview.ruptures, d.overview.critical, d.overview.healthy];
+    pbiStatusChart.update();
   }
 }
 
