@@ -1,0 +1,9 @@
+node_modules/
+*.tmp
+__pycache__/
+*.pyc
+backend/.env
+backend/ml/artifacts/*.pkl
+backend/data/full_*.json
+backend/data/stock_movements.json
+backend/data/stock_entry_dates.json

@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "model_name": "HBK-Combo-RiskForecast-v1",
+    "trained_at": "2026-05-03T18:37:41.202043+00:00",
+    "training_samples": 576,
+    "test_samples": 144,
+    "features": [
+      "bias",
+      "qty",
+      "days_since_move",
+      "orders_count",
+      "family_code_norm",
+      "is_zero",
+      "is_low"
+    ],
+    "algo": {
+      "risk": "LogisticRegressionScratch",
+      "forecast": "LinearRegressionScratch"
+    }
+  },
+  "risk_model": {
+    "weights": [
+      -0.045160257006038644,
+      -0.26672280969287815,
+      -0.06539013749021233,
+      0.02330195411699355,
+      0.023516997663382274,
+      0.24885218988436728,
+      0.25620373850010436
+    ],
+    "metrics": {
+      "accuracy": 0.9792,
+      "precision": 0.9825,
+      "recall": 0.9655,
+      "f1": 0.9739
+    }
+  },
+  "forecast_model": {
+    "weights": [
+      0.6811530273802424,
+      0.12014580987027842,
+      0.4983962238754435,
+      0.12997829445432163,
+      0.517584593515548,
+      0.24714892571377228,
+      0.2031577096985118
+    ],
+    "metrics": {
+      "mae": 4.1739,
+      "rmse": 5.2187
+    }
+  }
+}

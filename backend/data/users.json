@@ -1,0 +1,23 @@
+[
+  {
+    "username": "admin@sonatrach.dz",
+    "passwordHash": "9226a1dac6724b4a5c06d73f9ab34248:1c3e66b266e39842b1817da8a9ec31eeaa4556fb1675c027860a5e1197039c559f99b216853312272077d82155ebd9f4f84ba765f8fcd08ac771c00e9033e6c2",
+    "name": "Admin HBK",
+    "role": "Administrateur",
+    "createdAt": "2026-05-02T20:41:01.096Z"
+  },
+  {
+    "username": "mansouri@sonatrach.dz",
+    "passwordHash": "b25e08f6637184fa5623596e0086f7ef:78dc628193f2e15ca895459bddbfdeb18381a708434ecaa5f6a13d00217b45e40640f5b536846eb03cf485263e83eadee359f1fe4d942cd7216bf3ec233535a3",
+    "name": "A. Mansouri",
+    "role": "Responsable Stock",
+    "createdAt": "2026-05-02T20:41:01.172Z"
+  },
+  {
+    "username": "demo@sonatrach.dz",
+    "passwordHash": "c9446bfcd9ce075f3ca5510edb3d885d:00cd2c67540ef2b10c6d44da2424ade496ad6ce9eec18ae646d221394c6062b4243d4129ae194647f3c0a9695f016e4db1a450bcdddfa9198715fde7e22f55f0",
+    "name": "Demo User",
+    "role": "Lecteur",
+    "createdAt": "2026-05-02T20:41:01.249Z"
+  }
+]

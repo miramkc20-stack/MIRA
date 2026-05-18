@@ -1,0 +1,46 @@
+[
+  {
+    "id": "BC-HBK-1777754468553",
+    "code": "889A962015",
+    "name": "JOINT ISOLANT A SOUDER SCH. 80 MONOBLOC",
+    "quantity": 2,
+    "motif": "Test smoke",
+    "site": "HBK",
+    "status": "INITIÉ",
+    "createdAt": "2026-05-02T20:41:08.553Z",
+    "createdBy": "Admin HBK"
+  },
+  {
+    "id": "BC-HBK-1777754949259",
+    "code": "856D480103",
+    "name": "THERMOMETER ECHELLE 34 A 42 DEGRES",
+    "quantity": 1,
+    "motif": "Rupture/Stock critique",
+    "site": "HBK",
+    "status": "INITIÉ",
+    "createdAt": "2026-05-02T20:49:09.259Z",
+    "createdBy": "Admin HBK"
+  },
+  {
+    "id": "BC-HBK-1777754950374",
+    "code": "856D480103",
+    "name": "THERMOMETER ECHELLE 34 A 42 DEGRES",
+    "quantity": 1,
+    "motif": "Rupture/Stock critique",
+    "site": "HBK",
+    "status": "INITIÉ",
+    "createdAt": "2026-05-02T20:49:10.374Z",
+    "createdBy": "Admin HBK"
+  },
+  {
+    "id": "BC-HBK-1777754952328",
+    "code": "889A962015",
+    "name": "JOINT ISOLANT A SOUDER SCH. 80 TYPE MONOBLOC",
+    "quantity": 1,
+    "motif": "Rupture/Stock critique",
+    "site": "HBK",
+    "status": "INITIÉ",
+    "createdAt": "2026-05-02T20:49:12.328Z",
+    "createdBy": "Admin HBK"
+  }
+]

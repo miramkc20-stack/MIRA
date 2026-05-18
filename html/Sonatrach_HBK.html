@@ -1,0 +1,1357 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Sonatrach HBK — Gestion de Stock</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Montserrat:wght@300;400;500;600;700;800&family=Barlow:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+/* ═══════════════════════════════════════════════════════
+   SONATRACH HBK — LUXURY DASHBOARD v2
+   Matching Home & Login design language
+═══════════════════════════════════════════════════════ */
+
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+
+:root{
+  --orange:  #E87722;
+  --orange2: #F59A3B;
+  --navy:    #050D1A;
+  --navy2:   #091628;
+  --navy3:   #0d1f3c;
+  --text:    #F2EDE6;
+  --muted:   rgba(242,237,230,0.55);
+  --border:  rgba(232,119,34,0.18);
+  --border2: rgba(242,237,230,0.08);
+  --surface: rgba(9,22,40,0.9);
+  --glass:   rgba(255,255,255,0.04);
+  --radius:  10px;
+  --radius-lg:16px;
+  --shadow:  0 8px 32px rgba(0,0,0,0.4);
+}
+
+html,body{height:100%;overflow:hidden;}
+body{
+  font-family:'Montserrat',sans-serif;
+  background:var(--navy);
+  color:var(--text);
+  cursor:none;
+}
+
+/* ── CUSTOM CURSOR ── */
+.cursor{
+  position:fixed;width:10px;height:10px;border-radius:50%;
+  background:var(--orange);pointer-events:none;z-index:9999;
+  transform:translate(-50%,-50%);transition:transform .1s;
+  mix-blend-mode:screen;
+}
+.cursor-ring{
+  position:fixed;width:36px;height:36px;border-radius:50%;
+  border:1.5px solid rgba(232,119,34,0.5);pointer-events:none;z-index:9998;
+  transform:translate(-50%,-50%);transition:all .25s ease;
+}
+
+/* ── PARTICLE CANVAS ── */
+#particleCanvas{position:fixed;inset:0;z-index:0;pointer-events:none;}
+
+/* ── NOISE TEXTURE ── */
+body::before{
+  content:'';position:fixed;inset:0;z-index:1;pointer-events:none;
+  background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  opacity:.025;
+}
+
+/* ── APP LAYOUT ── */
+.app{
+  position:relative;z-index:2;
+  display:flex;height:100vh;
+}
+
+/* ═══════════════════════════════════════════
+   SIDEBAR
+═══════════════════════════════════════════ */
+.sidebar{
+  width:220px;
+  background:linear-gradient(180deg,#0b1a2e 0%,#070f1e 100%);
+  border-right:1px solid var(--border);
+  display:flex;flex-direction:column;flex-shrink:0;
+  position:relative;overflow:hidden;
+}
+.sidebar::before{
+  content:'';position:absolute;top:-80px;left:-40px;
+  width:200px;height:200px;border-radius:50%;
+  background:radial-gradient(circle,rgba(232,119,34,0.12),transparent 70%);
+  pointer-events:none;
+}
+
+/* Logo */
+.logo{
+  padding:20px 18px 16px;
+  border-bottom:1px solid var(--border2);
+  display:flex;align-items:center;gap:12px;
+  flex-shrink:0;
+}
+.logo-icon{
+  width:36px;height:36px;
+  background:linear-gradient(135deg,var(--orange),var(--orange2));
+  border-radius:9px;box-shadow:0 4px 16px rgba(232,119,34,0.4);
+  display:flex;align-items:center;justify-content:center;flex-shrink:0;
+}
+.logo-icon svg{width:20px;height:20px;fill:white;}
+.logo-text{font-size:13px;font-weight:700;color:white;line-height:1.2;letter-spacing:.02em;}
+.logo-sub{font-size:9px;color:rgba(255,255,255,0.35);letter-spacing:.06em;text-transform:uppercase;}
+
+/* Nav */
+.nav{flex:1;padding:10px 0;overflow-y:auto;}
+.nav::-webkit-scrollbar{width:3px;}
+.nav::-webkit-scrollbar-thumb{background:rgba(232,119,34,0.3);border-radius:2px;}
+
+.nav-section{
+  font-size:9px;letter-spacing:.12em;text-transform:uppercase;
+  color:rgba(242,237,230,0.25);padding:14px 18px 4px;font-weight:600;
+}
+
+.nav-item{
+  display:flex;align-items:center;gap:10px;
+  padding:10px 18px;cursor:pointer;
+  color:var(--muted);
+  border-left:2px solid transparent;
+  transition:all .18s;position:relative;
+}
+.nav-item::before{
+  content:'';position:absolute;inset:0;
+  background:linear-gradient(90deg,rgba(232,119,34,0.08),transparent);
+  opacity:0;transition:opacity .2s;
+}
+.nav-item:hover{color:rgba(242,237,230,0.9);border-left-color:rgba(232,119,34,0.4);}
+.nav-item:hover::before{opacity:1;}
+.nav-item.active{
+  color:white;border-left-color:var(--orange);
+  background:rgba(232,119,34,0.1);
+}
+.nav-item.active::before{opacity:1;}
+.nav-item svg{width:16px;height:16px;flex-shrink:0;}
+.nav-label{font-size:12px;font-weight:500;}
+.nav-sub{font-size:9px;color:rgba(255,255,255,0.28);margin-top:1px;}
+
+.alert-badge{
+  margin-left:auto;
+  background:linear-gradient(135deg,#E24B4A,#c93838);
+  color:white;font-size:9px;font-weight:700;
+  padding:2px 7px;border-radius:12px;
+  box-shadow:0 2px 8px rgba(226,75,74,0.4);
+}
+
+/* User bar */
+.user-bar{
+  padding:14px 18px;
+  border-top:1px solid var(--border2);
+  display:flex;align-items:center;gap:10px;
+  background:rgba(0,0,0,0.2);flex-shrink:0;
+}
+.avatar{
+  width:30px;height:30px;border-radius:50%;
+  background:linear-gradient(135deg,var(--orange),var(--orange2));
+  display:flex;align-items:center;justify-content:center;
+  font-size:11px;font-weight:700;color:white;flex-shrink:0;
+  box-shadow:0 2px 10px rgba(232,119,34,0.35);
+}
+.user-name{font-size:11px;color:white;font-weight:600;letter-spacing:.02em;}
+.user-role{font-size:9px;color:rgba(255,255,255,0.35);text-transform:uppercase;letter-spacing:.06em;}
+.status-dot{
+  width:7px;height:7px;border-radius:50%;
+  background:#1D9E75;margin-left:auto;flex-shrink:0;
+  box-shadow:0 0 6px rgba(29,158,117,0.8);
+  animation:pulse-green 2s infinite;
+}
+@keyframes pulse-green{0%,100%{opacity:1;}50%{opacity:.4;}}
+
+/* ═══════════════════════════════════════════
+   MAIN AREA
+═══════════════════════════════════════════ */
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden;}
+
+/* Topbar */
+.topbar{
+  padding:14px 24px;
+  border-bottom:1px solid var(--border);
+  background:rgba(5,13,26,0.95);
+  -webkit-backdrop-filter:blur(12px);
+  backdrop-filter:blur(12px);
+  display:flex;align-items:center;justify-content:space-between;
+  flex-shrink:0;
+  position:relative;
+}
+.topbar::after{
+  content:'';position:absolute;bottom:0;left:0;right:0;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(232,119,34,0.4),transparent);
+}
+.page-title{font-size:16px;font-weight:700;color:white;letter-spacing:.02em;}
+.page-sub{font-size:11px;color:var(--muted);margin-top:2px;}
+
+.topbar-right{display:flex;align-items:center;gap:12px;}
+.live-badge{
+  display:flex;align-items:center;gap:6px;
+  font-size:10px;color:rgba(29,158,117,0.9);font-weight:600;
+  letter-spacing:.06em;text-transform:uppercase;
+}
+.live-dot{
+  width:7px;height:7px;border-radius:50%;background:#1D9E75;
+  box-shadow:0 0 6px rgba(29,158,117,0.8);animation:pulse-green 2s infinite;
+}
+.tag-pill{
+  font-size:10px;padding:4px 12px;border-radius:14px;
+  background:rgba(232,119,34,0.15);
+  border:1px solid rgba(232,119,34,0.3);
+  color:var(--orange);font-weight:600;letter-spacing:.04em;
+}
+.topbar-date{font-size:10px;color:var(--muted);letter-spacing:.04em;}
+
+/* Content area */
+.content{
+  flex:1;overflow-y:auto;
+  padding:20px 24px;
+  background:var(--navy2);
+  position:relative;
+}
+.content::before{
+  content:'';position:fixed;top:0;right:0;
+  width:400px;height:400px;border-radius:50%;
+  background:radial-gradient(circle,rgba(232,119,34,0.04),transparent 70%);
+  pointer-events:none;
+}
+.content::-webkit-scrollbar{width:5px;}
+.content::-webkit-scrollbar-track{background:rgba(255,255,255,0.03);}
+.content::-webkit-scrollbar-thumb{background:rgba(232,119,34,0.3);border-radius:3px;}
+
+/* Pages */
+.page{display:none;}
+.page.active{display:block;animation:fadeIn .3s ease;}
+@keyframes fadeIn{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
+
+/* ═══════════════════════════════════════════
+   CARDS & GLASS UI
+═══════════════════════════════════════════ */
+.glass-card{
+  background:linear-gradient(135deg,rgba(255,255,255,0.05),rgba(255,255,255,0.02));
+  border:1px solid var(--border2);
+  border-radius:var(--radius-lg);
+  -webkit-backdrop-filter:blur(12px);
+  backdrop-filter:blur(12px);
+  transition:border-color .2s,box-shadow .2s;
+}
+.glass-card:hover{
+  border-color:rgba(232,119,34,0.25);
+  box-shadow:0 8px 40px rgba(0,0,0,0.3);
+}
+
+/* Section label */
+.section-label{
+  font-size:10px;font-weight:700;
+  text-transform:uppercase;letter-spacing:.12em;
+  color:rgba(242,237,230,0.35);
+  margin-bottom:14px;display:flex;align-items:center;gap:8px;
+}
+.section-label::after{
+  content:'';flex:1;height:1px;
+  background:linear-gradient(90deg,rgba(232,119,34,0.25),transparent);
+}
+
+/* ── KPI GRID ── */
+.kpi-grid{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:12px;margin-bottom:20px;
+}
+.kpi{
+  padding:16px 18px;
+  position:relative;overflow:hidden;
+  cursor:default;
+}
+.kpi::before{
+  content:'';position:absolute;top:0;left:0;right:0;height:2px;
+  background:linear-gradient(90deg,var(--accent-color, var(--orange)),transparent);
+}
+.kpi-label{font-size:10px;color:var(--muted);font-weight:500;letter-spacing:.06em;text-transform:uppercase;margin-bottom:8px;}
+.kpi-value{font-size:26px;font-weight:800;color:white;line-height:1;font-family:'Bebas Neue',sans-serif;letter-spacing:.04em;}
+.kpi-unit{font-size:13px;font-weight:400;color:var(--muted);}
+.kpi-delta{font-size:11px;margin-top:6px;display:flex;align-items:center;gap:4px;}
+.delta-red{color:#E24B4A;}
+.delta-green{color:#1D9E75;}
+.delta-amber{color:#F59A3B;}
+.kpi-icon{
+  position:absolute;right:14px;top:14px;
+  width:32px;height:32px;border-radius:8px;
+  display:flex;align-items:center;justify-content:center;
+  background:rgba(255,255,255,0.06);font-size:16px;
+}
+
+/* ── CHART GRID ── */
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-bottom:16px;}
+
+.card{padding:18px 20px;margin-bottom:16px;}
+.card:last-child{margin-bottom:0;}
+.card-title{
+  font-size:10px;font-weight:700;color:var(--muted);
+  text-transform:uppercase;letter-spacing:.1em;
+  margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;
+}
+.card-badge{
+  font-size:9px;padding:2px 8px;border-radius:10px;
+  background:rgba(232,119,34,0.15);border:1px solid rgba(232,119,34,0.25);
+  color:var(--orange);letter-spacing:.06em;
+}
+.chart-wrap{position:relative;width:100%;height:160px;}
+
+/* ── POWER BI EMBED ── */
+.pbi-frame{
+  background:linear-gradient(135deg,rgba(13,35,71,0.8),rgba(26,58,107,0.6));
+  border-radius:var(--radius);height:220px;
+  display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:12px;
+  border:1px dashed rgba(232,119,34,0.25);
+}
+.pbi-bars{display:flex;align-items:flex-end;gap:3px;height:28px;}
+.pbi-bar{width:7px;border-radius:2px;background:var(--orange);}
+.pbi-title{font-size:14px;font-weight:700;color:white;letter-spacing:.04em;}
+.pbi-sub{font-size:11px;color:rgba(255,255,255,0.4);text-align:center;padding:0 28px;}
+.pbi-btn{
+  background:linear-gradient(135deg,var(--orange),var(--orange2));
+  color:white;border:none;padding:9px 22px;border-radius:8px;
+  font-size:11px;font-weight:700;cursor:pointer;
+  letter-spacing:.06em;text-transform:uppercase;
+  box-shadow:0 4px 16px rgba(232,119,34,0.35);
+  transition:transform .2s,box-shadow .2s;
+}
+.pbi-btn:hover{transform:translateY(-1px);box-shadow:0 6px 24px rgba(232,119,34,0.45);}
+
+/* ── DEPT BARS ── */
+.dept-row{display:flex;align-items:center;gap:10px;font-size:10px;margin-bottom:10px;}
+.dept-label{width:170px;color:var(--muted);flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.dept-bar-wrap{flex:1;background:rgba(255,255,255,0.06);border-radius:4px;height:8px;overflow:hidden;}
+.dept-bar{height:100%;border-radius:4px;transition:width .8s ease;}
+.dept-val{width:60px;text-align:right;color:white;font-weight:600;}
+
+/* ── ALERTS ── */
+.filter-bar{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;}
+.filter-btn{
+  font-size:11px;padding:5px 14px;border-radius:20px;
+  border:1px solid var(--border2);
+  background:rgba(255,255,255,0.04);color:var(--muted);
+  cursor:pointer;transition:all .18s;font-family:'Montserrat',sans-serif;font-weight:500;
+}
+.filter-btn:hover{border-color:rgba(232,119,34,0.3);color:white;}
+.filter-btn.active{
+  background:linear-gradient(135deg,var(--orange),var(--orange2));
+  border-color:var(--orange);color:white;
+  box-shadow:0 3px 12px rgba(232,119,34,0.3);
+}
+
+.alert-kpis{display:flex;gap:12px;margin-bottom:16px;}
+.alert-kpi{
+  flex:1;padding:14px 16px;
+  border-radius:var(--radius);
+  background:rgba(255,255,255,0.04);
+  border:1px solid var(--border2);
+  position:relative;overflow:hidden;
+}
+.alert-kpi::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;}
+.alert-kpi.red::before{background:linear-gradient(180deg,#E24B4A,#a02828);}
+.alert-kpi.amber::before{background:linear-gradient(180deg,#F59A3B,#ba7517);}
+.alert-kpi.blue::before{background:linear-gradient(180deg,#378ADD,#1855a0);}
+.alert-kpi-val{font-size:20px;font-weight:800;color:white;font-family:'Bebas Neue',sans-serif;letter-spacing:.04em;}
+.alert-kpi-lbl{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-top:2px;}
+
+.alert-list{display:flex;flex-direction:column;gap:10px;}
+.alert-item{
+  display:flex;align-items:flex-start;gap:12px;
+  padding:14px 16px;border-radius:var(--radius);
+  background:rgba(255,255,255,0.04);border:1px solid var(--border2);
+  transition:border-color .2s,background .2s;
+}
+.alert-item:hover{background:rgba(255,255,255,0.07);border-color:rgba(232,119,34,0.2);}
+.alert-icon{
+  width:34px;height:34px;border-radius:9px;flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;font-size:16px;
+}
+.alert-icon.red{background:rgba(226,75,74,0.15);box-shadow:0 2px 8px rgba(226,75,74,0.2);}
+.alert-icon.amber{background:rgba(245,154,59,0.15);box-shadow:0 2px 8px rgba(245,154,59,0.15);}
+.alert-icon.blue{background:rgba(55,138,221,0.15);box-shadow:0 2px 8px rgba(55,138,221,0.15);}
+.alert-content{flex:1;min-width:0;}
+.alert-name{font-size:12px;font-weight:600;color:white;margin-bottom:3px;}
+.alert-detail{font-size:11px;color:var(--muted);}
+.alert-meta{margin-top:6px;display:flex;align-items:center;gap:8px;}
+.alert-loc{font-size:10px;color:rgba(242,237,230,0.3);letter-spacing:.04em;}
+
+.order-btn{
+  flex-shrink:0;
+  background:linear-gradient(135deg,var(--orange),var(--orange2));
+  color:white;border:none;padding:7px 16px;border-radius:7px;
+  font-size:11px;font-weight:700;cursor:pointer;
+  letter-spacing:.04em;white-space:nowrap;
+  box-shadow:0 3px 12px rgba(232,119,34,0.3);
+  transition:transform .15s,box-shadow .15s;
+  font-family:'Montserrat',sans-serif;
+}
+.order-btn:hover{transform:translateY(-1px);box-shadow:0 5px 18px rgba(232,119,34,0.4);}
+
+/* ── BADGES ── */
+.badge{font-size:9px;font-weight:700;padding:2px 8px;border-radius:10px;letter-spacing:.06em;text-transform:uppercase;}
+.badge.red{background:rgba(226,75,74,0.2);color:#E24B4A;border:1px solid rgba(226,75,74,0.3);}
+.badge.amber{background:rgba(245,154,59,0.2);color:#F59A3B;border:1px solid rgba(245,154,59,0.3);}
+.badge.blue{background:rgba(55,138,221,0.2);color:#378ADD;border:1px solid rgba(55,138,221,0.3);}
+.badge.green{background:rgba(29,158,117,0.2);color:#1D9E75;border:1px solid rgba(29,158,117,0.25);}
+
+/* ── INVENTORY TABLE ── */
+.inv-controls{display:flex;gap:10px;margin-bottom:16px;align-items:center;}
+.inv-search{
+  flex:1;padding:9px 14px 9px 36px;
+  background:rgba(255,255,255,0.05);border:1px solid var(--border2);
+  border-radius:8px;color:white;font-size:12px;
+  font-family:'Montserrat',sans-serif;outline:none;
+  transition:border-color .2s;
+}
+.inv-search::placeholder{color:var(--muted);}
+.inv-search:focus{border-color:rgba(232,119,34,0.5);background:rgba(255,255,255,0.07);}
+.search-wrap{position:relative;flex:1;}
+.search-icon{position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:14px;pointer-events:none;}
+.inv-select{
+  padding:9px 14px;
+  background:rgba(255,255,255,0.05);border:1px solid var(--border2);
+  border-radius:8px;color:white;font-size:12px;
+  font-family:'Montserrat',sans-serif;outline:none;cursor:pointer;
+  transition:border-color .2s;
+}
+.inv-select:focus{border-color:rgba(232,119,34,0.5);}
+.inv-select option{background:#091628;color:white;}
+
+.table-wrap{
+  background:rgba(255,255,255,0.03);border:1px solid var(--border2);
+  border-radius:var(--radius);overflow:hidden;
+}
+.inv-table{width:100%;border-collapse:collapse;}
+.inv-table th{
+  padding:10px 14px;font-size:10px;
+  text-transform:uppercase;letter-spacing:.1em;
+  color:var(--muted);font-weight:700;text-align:left;
+  background:rgba(255,255,255,0.04);border-bottom:1px solid var(--border2);
+}
+.inv-table td{
+  padding:10px 14px;font-size:11px;
+  border-bottom:1px solid rgba(255,255,255,0.04);
+  color:rgba(242,237,230,0.8);
+}
+.inv-table tr:last-child td{border-bottom:none;}
+.inv-table tr:hover td{background:rgba(232,119,34,0.04);color:white;}
+.tbl-info{font-size:10px;color:var(--muted);margin-top:10px;text-align:center;}
+
+/* ── AI SECTION ── */
+.ai-chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;}
+.ai-chip{
+  font-size:11px;padding:6px 14px;border-radius:20px;
+  border:1px solid var(--border2);background:rgba(255,255,255,0.04);
+  color:var(--muted);cursor:pointer;transition:all .18s;
+  font-family:'Montserrat',sans-serif;
+}
+.ai-chip:hover{border-color:rgba(232,119,34,0.4);color:white;background:rgba(232,119,34,0.08);}
+
+.ai-input-row{display:flex;gap:10px;margin-bottom:20px;}
+.ai-input{
+  flex:1;padding:11px 16px;
+  background:rgba(255,255,255,0.05);border:1px solid var(--border2);
+  border-radius:10px;color:white;font-size:13px;
+  font-family:'Montserrat',sans-serif;outline:none;
+  transition:border-color .2s;
+}
+.ai-input::placeholder{color:var(--muted);}
+.ai-input:focus{border-color:rgba(232,119,34,0.5);}
+.ai-btn{
+  background:linear-gradient(135deg,var(--orange),var(--orange2));
+  color:white;border:none;padding:11px 22px;border-radius:10px;
+  font-size:12px;font-weight:700;cursor:pointer;
+  letter-spacing:.06em;text-transform:uppercase;
+  box-shadow:0 4px 16px rgba(232,119,34,0.3);
+  transition:transform .15s,box-shadow .15s;
+  font-family:'Montserrat',sans-serif;
+}
+.ai-btn:hover{transform:translateY(-1px);box-shadow:0 6px 24px rgba(232,119,34,0.4);}
+
+.ai-result{
+  padding:18px 20px;border-radius:var(--radius);
+  background:rgba(232,119,34,0.06);border:1px solid rgba(232,119,34,0.2);
+  margin-top:0;
+}
+.ai-result-title{font-size:11px;font-weight:700;color:var(--orange);letter-spacing:.08em;text-transform:uppercase;margin-bottom:10px;}
+.ai-result-body{font-size:13px;color:rgba(242,237,230,0.85);line-height:1.7;}
+.ai-insights{margin-top:16px;display:flex;flex-direction:column;gap:8px;}
+.insight{
+  display:flex;align-items:flex-start;gap:10px;
+  padding:10px 14px;border-radius:8px;font-size:12px;
+  background:rgba(255,255,255,0.04);
+}
+.insight.neg{border-left:2px solid #E24B4A;}
+.insight.neu{border-left:2px solid #378ADD;}
+.insight.pos{border-left:2px solid #1D9E75;}
+.ins-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0;margin-top:3px;}
+.insight.neg .ins-dot{background:#E24B4A;}
+.insight.neu .ins-dot{background:#378ADD;}
+.insight.pos .ins-dot{background:#1D9E75;}
+
+/* ── SCROLLBAR ── */
+*::-webkit-scrollbar{width:4px;height:4px;}
+*::-webkit-scrollbar-track{background:transparent;}
+*::-webkit-scrollbar-thumb{background:rgba(232,119,34,0.25);border-radius:2px;}
+
+/* ── MINI CHART CONTAINER ── */
+.chart-label-row{
+  display:flex;align-items:center;justify-content:space-between;
+  margin-bottom:10px;
+}
+.chart-peak{font-size:10px;color:#E24B4A;font-weight:600;}
+
+/* ── DIVIDER ── */
+.divider{height:1px;background:linear-gradient(90deg,transparent,rgba(232,119,34,0.2),transparent);margin:4px 0 16px;}
+
+</style>
+</head>
+<body>
+
+<!-- Custom Cursor -->
+<div class="cursor" id="cursor"></div>
+<div class="cursor-ring" id="cursorRing"></div>
+
+<!-- Particle Canvas -->
+<canvas id="particleCanvas"></canvas>
+
+<div class="app">
+
+  <!-- ═══════════════════ SIDEBAR ═══════════════════ -->
+  <aside class="sidebar">
+    <div class="logo">
+      <div class="logo-icon">
+        <svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+      </div>
+      <div>
+        <div class="logo-text">SONATRACH</div>
+        <div class="logo-sub">Stock HBK · 2025</div>
+      </div>
+    </div>
+
+    <nav class="nav">
+      <div class="nav-section">Principal</div>
+      <div class="nav-item active" onclick="showPage('dashboard',this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+        <div><div class="nav-label">Dashboard</div><div class="nav-sub">KPIs & graphiques</div></div>
+      </div>
+      <div class="nav-item" onclick="showPage('analytics',this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg>
+        <div><div class="nav-label">Analyse IA</div><div class="nav-sub">Story telling</div></div>
+      </div>
+
+      <div class="nav-section">Stock</div>
+      <div class="nav-item" onclick="showPage('alerts',this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        <div><div class="nav-label">Alertes</div><div class="nav-sub">Ruptures & critique</div></div>
+        <span class="alert-badge" id="alert-badge-count">1 298</span>
+      </div>
+      <div class="nav-item" onclick="showPage('inventory',this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11H3v10h6V11zM15 3H9v18h6V3zM21 7h-6v14h6V7z"/></svg>
+        <div><div class="nav-label">Inventaire</div><div class="nav-sub">33 718 articles</div></div>
+      </div>
+
+      <div class="nav-section">Système</div>
+      <div class="nav-item" onclick="openPBI()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+        <div><div class="nav-label">Power BI</div><div class="nav-sub">Rapport intégré</div></div>
+      </div>
+    </nav>
+
+    <div class="user-bar">
+      <div class="avatar">AM</div>
+      <div>
+        <div class="user-name">A. Mansouri</div>
+        <div class="user-role">Responsable Stock</div>
+      </div>
+      <div class="status-dot"></div>
+    </div>
+  </aside>
+
+  <!-- ═══════════════════ MAIN ═══════════════════ -->
+  <div class="main">
+    <div class="topbar">
+      <div>
+        <div class="page-title" id="page-title">Dashboard — Stock HBK</div>
+        <div class="page-sub" id="page-sub">Données réelles · 31 354 articles · Inventaire 2025</div>
+      </div>
+      <div class="topbar-right">
+        <div class="live-badge"><div class="live-dot"></div>Live</div>
+        <span class="tag-pill">HBK · 2025</span>
+        <span class="topbar-date" id="topbar-date"></span>
+      </div>
+    </div>
+
+    <div class="content">
+
+      <!-- ═══════════════════ PAGE: DASHBOARD ═══════════════════ -->
+      <div class="page active" id="page-dashboard">
+
+        <div class="section-label">Indicateurs clés de performance</div>
+
+        <div class="kpi-grid">
+          <div class="kpi glass-card" style="--accent-color:#E87722;">
+            <div class="kpi-icon">📦</div>
+            <div class="kpi-label">Valeur Inventaire</div>
+            <div class="kpi-value">1 103<span class="kpi-unit"> MDZ</span></div>
+            <div class="kpi-delta delta-green">↑ +4.2% vs 2024</div>
+          </div>
+          <div class="kpi glass-card" style="--accent-color:#378ADD;">
+            <div class="kpi-icon">🗂️</div>
+            <div class="kpi-label">Articles Distincts</div>
+            <div class="kpi-value">31 354</div>
+            <div class="kpi-delta delta-amber">→ Stable 2025</div>
+          </div>
+          <div class="kpi glass-card" style="--accent-color:#1D9E75;">
+            <div class="kpi-icon">🔄</div>
+            <div class="kpi-label">Mouvements 2025</div>
+            <div class="kpi-value">6 598</div>
+            <div class="kpi-delta delta-green">MS + CS combinés</div>
+          </div>
+          <div class="kpi glass-card" style="--accent-color:#E24B4A;">
+            <div class="kpi-icon">⚠️</div>
+            <div class="kpi-label">Ruptures Totales</div>
+            <div class="kpi-value">1 298</div>
+            <div class="kpi-delta delta-red">Action requise</div>
+          </div>
+        </div>
+
+        <div class="grid2">
+          <!-- Monthly chart -->
+          <div class="card glass-card">
+            <div class="card-title">
+              Sorties Mensuelles MS — 2025
+              <span class="card-badge">Jan–Déc</span>
+            </div>
+            <div class="chart-label-row">
+              <span style="font-size:10px;color:var(--muted);">Unités sorties</span>
+              <span class="chart-peak">Pic: Sep 581 K</span>
+            </div>
+            <div class="chart-wrap"><canvas id="lineChart"></canvas></div>
+          </div>
+
+          <!-- Categories -->
+          <div class="card glass-card">
+            <div class="card-title">
+              Top Catégories par Valeur
+              <span class="card-badge">MDZ</span>
+            </div>
+            <div class="chart-wrap"><canvas id="catChart"></canvas></div>
+          </div>
+        </div>
+
+        <div class="grid2">
+          <!-- Departments -->
+          <div class="card glass-card">
+            <div class="card-title">
+              Départements — Top Consommateurs
+              <span class="card-badge">MDZ</span>
+            </div>
+            <div id="dept-bars"></div>
+          </div>
+
+          <!-- Power BI -->
+          <div class="card glass-card">
+            <div class="card-title">Rapport Power BI</div>
+            <div class="pbi-frame">
+              <div class="pbi-bars">
+                <div class="pbi-bar" style="height:12px;opacity:.4;"></div>
+                <div class="pbi-bar" style="height:20px;opacity:.6;"></div>
+                <div class="pbi-bar" style="height:16px;opacity:.5;"></div>
+                <div class="pbi-bar" style="height:28px;"></div>
+                <div class="pbi-bar" style="height:18px;opacity:.7;"></div>
+                <div class="pbi-bar" style="height:24px;opacity:.9;"></div>
+              </div>
+              <div class="pbi-title">Connecter Power BI</div>
+              <div class="pbi-sub">Publiez votre rapport sur app.powerbi.com et collez l'URL iframe ici.</div>
+              <button class="pbi-btn" onclick="openPBI()">Configurer l'intégration →</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Alert summary -->
+        <div class="section-label" style="margin-top:4px;">Résumé des alertes critiques</div>
+        <div class="alert-kpis">
+          <div class="alert-kpi red glass-card">
+            <div class="alert-kpi-val">1 298</div>
+            <div class="alert-kpi-lbl">Ruptures (Qté = 0)</div>
+          </div>
+          <div class="alert-kpi amber glass-card">
+            <div class="alert-kpi-val">12 900</div>
+            <div class="alert-kpi-lbl">Stock Critique (Qté ≤ 3)</div>
+          </div>
+          <div class="alert-kpi blue glass-card">
+            <div class="alert-kpi-val">4 200</div>
+            <div class="alert-kpi-lbl">Ancien Stock (&gt; 5 ans)</div>
+          </div>
+        </div>
+
+      </div><!-- /dashboard -->
+
+      <!-- ═══════════════════ PAGE: ANALYTICS ═══════════════════ -->
+      <div class="page" id="page-analytics">
+
+        <div class="section-label">Intelligence Artificielle — Analyse Stock HBK</div>
+
+        <div class="ai-chips">
+          <span class="ai-chip" onclick="setQ('Quelles sont les ruptures les plus critiques?')">🔴 Ruptures critiques</span>
+          <span class="ai-chip" onclick="setQ('Analyse les tendances mensuelles 2025')">📈 Tendances mensuelles</span>
+          <span class="ai-chip" onclick="setQ('Top catégories à risque')">⚡ Catégories à risque</span>
+          <span class="ai-chip" onclick="setQ('Recommandations pour Q1 2026')">🎯 Recommandations 2026</span>
+          <span class="ai-chip" onclick="setQ('Valeur du stock immobilisé')">💰 Stock immobilisé</span>
+        </div>
+
+        <div class="ai-input-row">
+          <input class="ai-input" id="ai-q" type="text" placeholder="Posez votre question sur le stock HBK..."/>
+          <button class="ai-btn" onclick="askAI()">Analyser →</button>
+        </div>
+
+        <div class="grid2">
+          <div class="card glass-card">
+            <div class="card-title">Mouvements Mensuels MS — Vue IA<span class="card-badge">Sep = Pic</span></div>
+            <div class="chart-wrap"><canvas id="aiBarChart"></canvas></div>
+          </div>
+          <div class="card glass-card" id="ai-result-card">
+            <div class="card-title" id="ai-result-title">Réponse IA</div>
+            <div class="ai-result-body" id="ai-result-body" style="color:var(--muted);font-size:12px;">
+              Posez une question ci-dessus ou cliquez sur un sujet suggéré pour obtenir une analyse IA de vos données HBK.
+            </div>
+          </div>
+        </div>
+
+        <div class="card glass-card">
+          <div class="card-title">Insights Automatiques — Données HBK 2025</div>
+          <div class="ai-insights" id="ai-insights">
+            <div class="insight neg"><div class="ins-dot"></div><span>1 298 articles à quantité zéro — risque de blocage opérationnel immédiat.</span></div>
+            <div class="insight neg"><div class="ins-dot"></div><span>Septembre 2025 = pic de sorties (581 824 unités) — anticiper Q1 2026 maintenant.</span></div>
+            <div class="insight neu"><div class="ins-dot"></div><span>Catégorie 538 = 3 296 MDZ immobilisés — surveiller le taux de rotation.</span></div>
+            <div class="insight pos"><div class="ins-dot"></div><span>PR.EXPL.DIV.ENTR.PUITS = 1 068 MDZ consommés — confirmer les besoins 2026.</span></div>
+          </div>
+        </div>
+
+      </div><!-- /analytics -->
+
+      <!-- ═══════════════════ PAGE: ALERTS ═══════════════════ -->
+      <div class="page" id="page-alerts">
+
+        <div class="section-label">Alertes — Ruptures &amp; Stock Critique</div>
+
+        <div class="alert-kpis">
+          <div class="alert-kpi red glass-card">
+            <div class="alert-kpi-val">1 298</div>
+            <div class="alert-kpi-lbl">Ruptures Totales</div>
+          </div>
+          <div class="alert-kpi amber glass-card">
+            <div class="alert-kpi-val">12 900</div>
+            <div class="alert-kpi-lbl">Stock Critique</div>
+          </div>
+          <div class="alert-kpi blue glass-card">
+            <div class="alert-kpi-val">4 200</div>
+            <div class="alert-kpi-lbl">Ancien Stock</div>
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <button class="filter-btn active" onclick="filterAlerts('all',this)">Tous</button>
+          <button class="filter-btn" onclick="filterAlerts('rupture',this)">🔴 Ruptures</button>
+          <button class="filter-btn" onclick="filterAlerts('critique',this)">⚠️ Critique</button>
+          <button class="filter-btn" onclick="filterAlerts('ancien',this)">📦 Ancien Stock</button>
+        </div>
+
+        <div class="alert-list" id="alert-list"></div>
+
+      </div><!-- /alerts -->
+
+      <!-- ═══════════════════ PAGE: INVENTORY ═══════════════════ -->
+      <div class="page" id="page-inventory">
+
+        <div class="section-label">Inventaire Complet — 33 718 Articles</div>
+
+        <div class="inv-controls">
+          <div class="search-wrap">
+            <span class="search-icon">🔍</span>
+            <input class="inv-search" id="tbl-search" type="text" placeholder="Rechercher par code ou désignation..." oninput="filterTable()"/>
+          </div>
+          <select class="inv-select" id="tbl-filter" onchange="filterTable()">
+            <option value="all">Tous les statuts</option>
+            <option value="zero">Rupture (Qté = 0)</option>
+            <option value="low">Critique (Qté 1–3)</option>
+            <option value="ok">Disponible (Qté &gt; 3)</option>
+          </select>
+        </div>
+
+        <div class="table-wrap">
+          <table class="inv-table">
+            <thead>
+              <tr>
+                <th>Code Article</th>
+                <th>Désignation</th>
+                <th style="text-align:center;">Quantité</th>
+                <th>Statut</th>
+                <th>Dernier Mvt</th>
+              </tr>
+            </thead>
+            <tbody id="inv-tbody"></tbody>
+          </table>
+        </div>
+        <div class="tbl-info" id="tbl-info"></div>
+
+      </div><!-- /inventory -->
+
+    </div><!-- /content -->
+  </div><!-- /main -->
+</div><!-- /app -->
+
+<script>
+/* ════════════════════════════════════════════
+   DATA
+════════════════════════════════════════════ */
+const API_BASE = 'http://localhost:3002';
+let KPI={inventoryValueMDZ:1103,totalArticles:31354,movements2025:6598,ruptures:1298,critical:12900,oldStock:4200};
+let MONTHLY_MS=[423146,572500,363304,361138,345796,396948,443670,384701,581824,357530,322373,372945];
+let MONTHS=['Jan','Fév','Mar','Avr','Mai','Jun','Jul','Aoû','Sep','Oct','Nov','Déc'];
+let CATEGORIES=[
+  {code:'Cat.538',value:3296.1,color:'#E87722'},
+  {code:'Cat.584',value:1527.7,color:'#378ADD'},
+  {code:'Cat.870',value:1152.2,color:'#1D9E75'},
+  {code:'Cat.602',value:841.5,color:'#D85A30'},
+  {code:'Cat.834',value:615.0,color:'#888780'},
+  {code:'Cat.588',value:551.3,color:'#7F77DD'}
+];
+let DEPARTMENTS=[
+  {name:'PR.EXPL.DIV.ENTR.PUITS COL.PUITS GAS-LIFT',value:1068.1,color:'#E87722',pct:100},
+  {name:'PR.EXPLOIT.TRAITEMENT SECTEUR HBK',value:573.5,color:'#378ADD',pct:53.7},
+  {name:'PR.EXPLOIT.TRAITEMENT SECTEUR GLA',value:471.8,color:'#1D9E75',pct:44.2},
+  {name:'BKHE 12 COMPLETIONPIE',value:452.4,color:'#D85A30',pct:42.4},
+  {name:'NHN 1 WORK OVER PPH',value:326.0,color:'#888780',pct:30.5}
+];
+let ALERT_ITEMS=[
+  {type:'rupture',iconClass:'red',icon:'🔴',code:'889A962015',name:"JOINT ISOLANT A SOUDER SCH. 80 TYPE MONOBLOC",qty:0,date:'18/09/2025',badgeClass:'red',badgeLabel:'RUPTURE',location:'Code 889 · Isolation pipeline',canOrder:true},
+  {type:'rupture',iconClass:'red',icon:'🔴',code:'880A504177',name:'COLLIER PLIDCO SPLIT SLEEVE DIA. 6P',qty:0,date:'17/09/2025',badgeClass:'red',badgeLabel:'RUPTURE',location:'Code 880 · Mécanique pipeline',canOrder:true},
+  {type:'rupture',iconClass:'red',icon:'🔴',code:'856D480103',name:'THERMOMETER ECHELLE 34 A 42 DEGRES',qty:0,date:'20/08/2025',badgeClass:'red',badgeLabel:'RUPTURE',location:'Code 856 · Instrumentation',canOrder:true},
+  {type:'rupture',iconClass:'red',icon:'🔴',code:'761H850403',name:'CIRCLIPS ARBRE 80 MM REP. 932',qty:0,date:'21/08/2025',badgeClass:'red',badgeLabel:'RUPTURE',location:'Code 761 · Mécanique générale',canOrder:true},
+  {type:'critique',iconClass:'amber',icon:'⚠️',code:'705H172226',name:"KIT REPARATION FILTRE A L'HUILE BOITE DE VITESSE",qty:1,date:'08/07/2025',badgeClass:'amber',badgeLabel:'CRITIQUE',location:'Code 705 · Mécanique véhicules',canOrder:true},
+  {type:'critique',iconClass:'amber',icon:'⚠️',code:'889A963086',name:"ENSEMBLE D'ISOLATION POUR BRIDES DIA. 8P SERIE 600",qty:1,date:'15/08/2025',badgeClass:'amber',badgeLabel:'CRITIQUE',location:'Code 889 · Isolation',canOrder:true},
+  {type:'ancien',iconClass:'blue',icon:'📦',code:'701N410390',name:'RESSORT SOUPAPE',qty:4,date:'06/03/1995',badgeClass:'blue',badgeLabel:'ANCIEN STOCK',location:'Code 701 · Moteur — Plus de 30 ans en stock',canOrder:false},
+  {type:'ancien',iconClass:'blue',icon:'📦',code:'701N410383',name:'JOINT DE CULASSE',qty:6,date:'06/03/1995',badgeClass:'blue',badgeLabel:'ANCIEN STOCK',location:'Code 701 · Moteur — Compatibilité à vérifier',canOrder:false}
+];
+let INV_DATA=[
+  ['705H170187',"ANNEAU D'USURE VILBREQUIN AV",2,'2025-07-08'],
+  ['705H170189','CACHE CULBUTEUR',2,'2025-09-10'],
+  ['705H170392','KIT REPARATION POMPE A EAU',3,'2025-07-08'],
+  ['705H170563','FILTRE A AIR',1,'2025-08-03'],
+  ['705H172226',"KIT REPARATION FILTRE HUILE BOITE VITESSE",1,'2025-07-08'],
+  ['705H172954','ARBRE DE SORTIE PONT INTERMEDIAIRE',1,'2025-07-08'],
+  ['705H173385','MOYEU DE ROUE AVANT',1,'2025-09-10'],
+  ['705H173593','KIT JOINT ET ROULEMENT',5,'2025-08-15'],
+  ['705H174074','ARBRE DE COLONNE DE DIRECTION',1,'2025-07-08'],
+  ['889A962015','JOINT ISOLANT A SOUDER SCH. 80 MONOBLOC',0,'2025-09-18'],
+  ['880A504177','COLLIER PLIDCO SPLIT SLEEVE DIA. 6P',0,'2025-09-17'],
+  ['856D480103','THERMOMETER ECHELLE 34 A 42 DEGRES',0,'2025-08-20'],
+  ['821G200246','3688 POTIS TYPE R LANDING NIPPLE 4.5P',0,'2025-09-20'],
+  ['894A550300','GLACE 40X53',0,'2025-12-27'],
+  ['761H850403','CIRCLIPS ARBRE 80 MM REP.932',0,'2025-08-21'],
+  ['703R761770','ENSEMBLE BOITE DE TRANSFERT ANC.REF 36100',0,'2025-09-09'],
+  ['701A200886','RESSORT',0,'2025-09-12'],
+  ['752P764006','BLOC CONTACT AUXILIAIRE',0,'2025-08-20'],
+  ['560K623219','DISJONCTEUR DIFFERENTIEL 4P 63A',28,'2025-01-07'],
+  ['642T050481','TUBE ADARA LIGNE ROUGE EAU CHAUDE Q20',28,'2025-05-21'],
+  ['560B206828','CONTACTEUR 220V 50HZ',25,'2025-07-31'],
+  ['561R812063','PROJECTEUR LED 400W',2,'2025-07-31'],
+  ['889A961085','JOINT ISOLANT MONOBLOC DIA 8P ASA900',1,'2025-09-06'],
+  ['889A963086','ENSEMBLE ISOLATION BRIDES DIA 8P SERIE 600',1,'2025-08-15'],
+  ['793A147615','GASKET REF.1C8986-03012',1,'2025-08-07'],
+  ['872S118421','DISC',1,'2025-07-09'],
+  ['734E702706','SHAFT REP.06',1,'2025-08-18'],
+  ['734E702708','ROD REP.8',1,'2025-08-22'],
+  ['701N410390','RESSORT SOUPAPE',4,'2025-07-01'],
+  ['701N410406','SUPPORT AXE CULBUTEUR',3,'2025-07-01'],
+  ['701N410383','JOINT DE CULASSE',6,'2025-07-01'],
+  ['602A100234','VANNE PAPILLON DN100',12,'2025-06-15'],
+  ['538B220145','JOINT TORIQUE 50x3',45,'2025-08-10'],
+  ['584C310089','ROULEMENT A BILLES 6205',8,'2025-09-05'],
+  ['870D412007','FUSIBLE 16A',30,'2025-07-22'],
+  ['834E510023','TUYAU FLEXIBLE DN50',7,'2025-08-30'],
+  ['588F600114','BOULON M20x80',150,'2025-09-14'],
+  ['820G700045','MANOMETRE 0-10 BAR',4,'2025-10-01'],
+  ['891H800234','CAPTEUR TEMPERATURE PT100',2,'2025-09-28'],
+  ['895J900112','CLAPET ANTI-RETOUR DN80',6,'2025-08-19'],
+  ['868K010023','CABLE ELECTRIQUE 3x2.5MM2',200,'2025-07-15'],
+  ['602A100567','ROBINET VANNE DN50',9,'2025-06-30'],
+  ['538B220456','JOINT PLAT GRAPHITE DN150',22,'2025-08-25'],
+  ['584C310234','PALIER LISSE 40MM',3,'2025-09-12'],
+  ['870D412089','RELAIS THERMIQUE 10-16A',11,'2025-07-08'],
+  ['834E510156','COUDE 90 INOX DN40',5,'2025-09-18'],
+  ['588F600345','ECROU HEX M16',320,'2025-09-03'],
+  ['820G700189','PRESSOSTAT 0-6 BAR',2,'2025-10-05'],
+  ['891H800567','TRANSMETTEUR PRESSION 4-20MA',1,'2025-09-30'],
+  ['895J900345','POMPE DOSEUSE 12L/H',3,'2025-08-14']
+];
+
+/* ════════════════════════════════════════════
+   CURSOR
+════════════════════════════════════════════ */
+const cur=document.getElementById('cursor');
+const ring=document.getElementById('cursorRing');
+let mx=0,my=0,rx=0,ry=0;
+document.addEventListener('mousemove',e=>{mx=e.clientX;my=e.clientY;cur.style.left=mx+'px';cur.style.top=my+'px';});
+(function animRing(){rx+=(mx-rx)*.12;ry+=(my-ry)*.12;ring.style.left=rx+'px';ring.style.top=ry+'px';requestAnimationFrame(animRing);})();
+
+/* ════════════════════════════════════════════
+   PARTICLES
+════════════════════════════════════════════ */
+(function(){
+  const canvas=document.getElementById('particleCanvas');
+  const ctx=canvas.getContext('2d');
+  let W,H,pts=[];
+  function resize(){W=canvas.width=window.innerWidth;H=canvas.height=window.innerHeight;}
+  window.addEventListener('resize',resize);resize();
+  for(let i=0;i<55;i++)pts.push({x:Math.random()*1920,y:Math.random()*1080,vx:(Math.random()-.5)*.18,vy:(Math.random()-.5)*.18,r:Math.random()*1.5+.5});
+  function draw(){
+    ctx.clearRect(0,0,W,H);
+    pts.forEach(p=>{
+      p.x+=p.vx;p.y+=p.vy;
+      if(p.x<0)p.x=W;if(p.x>W)p.x=0;
+      if(p.y<0)p.y=H;if(p.y>H)p.y=0;
+      ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
+      ctx.fillStyle='rgba(232,119,34,0.35)';ctx.fill();
+    });
+    pts.forEach((a,i)=>{pts.slice(i+1).forEach(b=>{
+      const d=Math.hypot(a.x-b.x,a.y-b.y);
+      if(d<110){ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);
+      ctx.strokeStyle=`rgba(232,119,34,${.12*(1-d/110)})`;ctx.lineWidth=.7;ctx.stroke();}
+    });});
+    requestAnimationFrame(draw);
+  }
+  draw();
+})();
+
+/* ════════════════════════════════════════════
+   CHARTS
+════════════════════════════════════════════ */
+const GRID='rgba(255,255,255,0.06)';
+const TICK='rgba(242,237,230,0.45)';
+const FONT={size:10,family:'Montserrat'};
+
+const lineChart=new Chart(document.getElementById('lineChart'),{
+  type:'line',
+  data:{
+    labels:MONTHS,
+    datasets:[{
+      label:'Sorties MS',
+      data:MONTHLY_MS,
+      borderColor:'#E87722',
+      backgroundColor:'rgba(232,119,34,0.1)',
+      tension:.4,pointRadius:4,
+      pointBackgroundColor:'#E87722',
+      borderWidth:2,fill:true
+    }]
+  },
+  options:{
+    responsive:true,maintainAspectRatio:false,
+    plugins:{legend:{display:false}},
+    scales:{
+      x:{grid:{color:GRID},ticks:{color:TICK,font:FONT}},
+      y:{grid:{color:GRID},ticks:{color:TICK,font:FONT,callback:v=>(v/1000).toFixed(0)+'K'}}
+    }
+  }
+});
+
+const catChart=new Chart(document.getElementById('catChart'),{
+  type:'bar',
+  data:{
+    labels:CATEGORIES.map(c=>c.code),
+    datasets:[{data:CATEGORIES.map(c=>c.value),backgroundColor:CATEGORIES.map(c=>c.color),borderRadius:6,borderWidth:0}]
+  },
+  options:{
+    responsive:true,maintainAspectRatio:false,
+    plugins:{legend:{display:false}},
+    scales:{
+      x:{grid:{display:false},ticks:{color:TICK,font:FONT}},
+      y:{grid:{color:GRID},ticks:{color:TICK,font:FONT,callback:v=>v+'M'}}
+    }
+  }
+});
+
+const maxMS=Math.max(...MONTHLY_MS);
+const aiBarChart=new Chart(document.getElementById('aiBarChart'),{
+  type:'bar',
+  data:{
+    labels:MONTHS,
+    datasets:[{
+      data:MONTHLY_MS,
+      backgroundColor:MONTHLY_MS.map(v=>v===maxMS?'#E24B4A':'#E87722'),
+      borderRadius:5,borderWidth:0
+    }]
+  },
+  options:{
+    responsive:true,maintainAspectRatio:false,
+    plugins:{legend:{display:false}},
+    scales:{
+      x:{grid:{display:false},ticks:{color:TICK,font:FONT}},
+      y:{grid:{color:GRID},ticks:{color:TICK,font:FONT,callback:v=>(v/1000).toFixed(0)+'K'}}
+    }
+  }
+});
+
+// Dept bars
+(function(){
+  const c=document.getElementById('dept-bars');
+  if(!c)return;
+  c.innerHTML=DEPARTMENTS.map(d=>`
+    <div class="dept-row">
+      <div class="dept-label" title="${d.name}">${d.name.substring(0,30)}${d.name.length>30?'…':''}</div>
+      <div class="dept-bar-wrap"><div class="dept-bar" style="width:${d.pct}%;background:${d.color};"></div></div>
+      <div class="dept-val">${d.value.toLocaleString('fr-FR')} M</div>
+    </div>`).join('');
+})();
+
+/* ════════════════════════════════════════════
+   NAVIGATION
+════════════════════════════════════════════ */
+const PAGE_META={
+  dashboard:{title:'Dashboard — Stock HBK',sub:'Données réelles · 31 354 articles · Inventaire 2025'},
+  analytics:{title:'Analyse IA — Story Telling',sub:'Posez vos questions sur les données stock HBK'},
+  alerts:{title:'Alertes — Ruptures & Stock Critique',sub:'1 298 ruptures · 12 900 articles sous seuil · Action requise'},
+  inventory:{title:'Inventaire complet HBK',sub:'33 718 lignes · Recherche et filtres'}
+};
+
+function showPage(id,navEl){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  const page=document.getElementById('page-'+id);
+  if(page)page.classList.add('active');
+  if(navEl)navEl.classList.add('active');
+  const m=PAGE_META[id];
+  if(m){document.getElementById('page-title').textContent=m.title;document.getElementById('page-sub').textContent=m.sub;}
+  if(id==='inventory')buildTable('','all');
+}
+
+function openPBI(){
+  alert('Pour intégrer Power BI :\n1. Publiez sur app.powerbi.com\n2. Fichier → Intégrer → Site web\n3. Copiez l\'URL src\n4. Remplacez le bloc .pbi-frame dans le HTML');
+}
+
+async function apiFetch(path, options={}){
+  const token=localStorage.getItem('hbk_token');
+  const headers=Object.assign({}, options.headers||{});
+  if(token) headers.Authorization='Bearer '+token;
+  const res=await fetch(API_BASE+path, Object.assign({}, options, {headers}));
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok) throw new Error(data.error||('Erreur API '+res.status));
+  return data;
+}
+
+function refreshKpiCards(){
+  const vals=document.querySelectorAll('.kpi-value');
+  if(vals[0]) vals[0].innerHTML=`${Number(KPI.inventoryValueMDZ||0).toLocaleString('fr-FR')}<span class="kpi-unit"> MDZ</span>`;
+  if(vals[1]) vals[1].textContent=Number(KPI.totalArticles||0).toLocaleString('fr-FR');
+  if(vals[2]) vals[2].textContent=Number(KPI.movements2025||0).toLocaleString('fr-FR');
+  if(vals[3]) vals[3].textContent=Number(KPI.ruptures||0).toLocaleString('fr-FR');
+
+  const alertVals=document.querySelectorAll('.alert-kpi-val');
+  if(alertVals[0]) alertVals[0].textContent=Number(KPI.ruptures||0).toLocaleString('fr-FR');
+  if(alertVals[1]) alertVals[1].textContent=Number(KPI.critical||0).toLocaleString('fr-FR');
+  if(alertVals[2]) alertVals[2].textContent=Number(KPI.oldStock||0).toLocaleString('fr-FR');
+}
+
+function refreshCharts(){
+  lineChart.data.labels=MONTHS;
+  lineChart.data.datasets[0].data=MONTHLY_MS;
+  lineChart.update();
+
+  catChart.data.labels=CATEGORIES.map(c=>c.code);
+  catChart.data.datasets[0].data=CATEGORIES.map(c=>c.value);
+  catChart.data.datasets[0].backgroundColor=CATEGORIES.map(c=>c.color||'#E87722');
+  catChart.update();
+
+  const max=Math.max(...MONTHLY_MS);
+  aiBarChart.data.labels=MONTHS;
+  aiBarChart.data.datasets[0].data=MONTHLY_MS;
+  aiBarChart.data.datasets[0].backgroundColor=MONTHLY_MS.map(v=>v===max?'#E24B4A':'#E87722');
+  aiBarChart.update();
+}
+
+function refreshDepartments(){
+  const c=document.getElementById('dept-bars');
+  if(!c)return;
+  c.innerHTML=DEPARTMENTS.map(d=>`
+    <div class="dept-row">
+      <div class="dept-label" title="${d.name}">${d.name.substring(0,30)}${d.name.length>30?'…':''}</div>
+      <div class="dept-bar-wrap"><div class="dept-bar" style="width:${d.pct||0}%;background:${d.color||'#E87722'};"></div></div>
+      <div class="dept-val">${Number(d.value||0).toLocaleString('fr-FR')} M</div>
+    </div>`).join('');
+}
+
+async function loadDashboardData(){
+  const [kpiRes,monthlyRes,categoriesRes,departmentsRes,alertsRes,invRes]=await Promise.all([
+    apiFetch('/api/kpis'),
+    apiFetch('/api/charts/monthly'),
+    apiFetch('/api/charts/categories'),
+    apiFetch('/api/charts/departments'),
+    apiFetch('/api/alerts?type=all'),
+    apiFetch('/api/inventory?page=1&limit=200')
+  ]);
+
+  KPI=kpiRes.data||KPI;
+  MONTHS=(monthlyRes.data&&monthlyRes.data.labels)||MONTHS;
+  MONTHLY_MS=(monthlyRes.data&&monthlyRes.data.values)||MONTHLY_MS;
+  CATEGORIES=categoriesRes.data||CATEGORIES;
+  DEPARTMENTS=(departmentsRes.data||[]).map((d)=>({
+    ...d,
+    color:d.color||'#E87722'
+  }));
+  ALERT_ITEMS=(alertsRes.data||[]).map(a=>({
+    ...a,
+    iconClass:a.type==='rupture'?'red':(a.type==='critique'?'amber':'blue'),
+    icon:a.type==='rupture'?'🔴':(a.type==='critique'?'⚠️':'📦'),
+    badgeClass:a.type==='rupture'?'red':(a.type==='critique'?'amber':'blue'),
+    badgeLabel:a.type==='rupture'?'RUPTURE':(a.type==='critique'?'CRITIQUE':'ANCIEN STOCK')
+  }));
+  INV_DATA=(invRes.data||[]).map(item=>[item.code,item.name,item.qty,item.lastMovement||item.date||'']);
+
+  refreshKpiCards();
+  refreshCharts();
+  refreshDepartments();
+  renderAlerts('all');
+  buildTable(document.getElementById('tbl-search')?.value||'',document.getElementById('tbl-filter')?.value||'all');
+
+  const badge=document.getElementById('alert-badge-count');
+  if(badge) badge.textContent=Number(KPI.ruptures||0).toLocaleString('fr-FR');
+}
+
+/* ════════════════════════════════════════════
+   ALERTS
+════════════════════════════════════════════ */
+function renderAlerts(filter){
+  const list=document.getElementById('alert-list');
+  if(!list)return;
+  const items=filter==='all'?ALERT_ITEMS:ALERT_ITEMS.filter(a=>a.type===filter);
+  list.innerHTML=items.map(a=>`
+    <div class="alert-item">
+      <div class="alert-icon ${a.iconClass}">${a.icon}</div>
+      <div class="alert-content">
+        <div class="alert-name">${a.code} — ${a.name}</div>
+        <div class="alert-detail">Quantité : <strong>${a.qty}</strong> · Dernier inventaire : ${a.date}</div>
+        <div class="alert-meta">
+          <span class="badge ${a.badgeClass}">${a.badgeLabel}</span>
+          <span class="alert-loc">${a.location}</span>
+        </div>
+      </div>
+      ${a.canOrder?`<button class="order-btn" onclick="commander('${a.code}','${a.name.replace(/'/g,"\\'")}')">Commander ↗</button>`:''}
+    </div>`).join('');
+}
+
+function filterAlerts(type,btn){
+  document.querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  renderAlerts(type);
+}
+
+function commander(code,name){
+  if(!confirm(`Bon de commande :\nCode : ${code}\nArticle : ${name}\nSite : HBK\nMotif : Rupture/Critique\n\nConfirmer ?`)) return;
+  apiFetch('/api/orders',{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({code,name,quantity:1,motif:'Rupture/Stock critique',site:'HBK'})
+  })
+  .then(data=>alert(data.message||`Bon de commande cree pour ${code}.`))
+  .catch(err=>alert(err.message||'Creation du bon impossible.'));
+}
+
+/* ════════════════════════════════════════════
+   INVENTORY
+════════════════════════════════════════════ */
+function getStatusBadge(qty){
+  if(qty===0)return['RUPTURE','red','#E24B4A'];
+  if(qty<=3)return['CRITIQUE','amber','#F59A3B'];
+  return['OK','green','#1D9E75'];
+}
+
+function buildTable(search,filter){
+  const q=(search||'').toLowerCase();
+  const filtered=INV_DATA.filter(([code,name,qty])=>{
+    const ms=!q||code.toLowerCase().includes(q)||name.toLowerCase().includes(q);
+    const mf=filter==='all'||(filter==='zero'&&qty===0)||(filter==='low'&&qty>=1&&qty<=3)||(filter==='ok'&&qty>3);
+    return ms&&mf;
+  });
+  const tbody=document.getElementById('inv-tbody');
+  if(!tbody)return;
+  tbody.innerHTML=filtered.slice(0,50).map(([code,name,qty,date])=>{
+    const[label,cls,color]=getStatusBadge(qty);
+    return`<tr>
+      <td style="font-family:monospace;font-size:10px;color:rgba(232,119,34,0.8);">${code}</td>
+      <td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${name}">${name}</td>
+      <td style="text-align:center;font-weight:700;color:${color};">${qty}</td>
+      <td><span class="badge ${cls}">${label}</span></td>
+      <td style="color:rgba(242,237,230,0.4);">${date}</td>
+    </tr>`;
+  }).join('');
+  const info=document.getElementById('tbl-info');
+  if(info)info.textContent=`Affichage de ${Math.min(50,filtered.length)} articles sur ${filtered.length} filtrés (33 718 articles au total dans HBK)`;
+}
+
+function filterTable(){
+  buildTable(document.getElementById('tbl-search').value,document.getElementById('tbl-filter').value);
+}
+
+/* ════════════════════════════════════════════
+   AI
+════════════════════════════════════════════ */
+const AI_CONTEXT=`Tu es un assistant IA expert en gestion de stock pétrolier pour Sonatrach site HBK.
+Données réelles HBK 2025 :
+- Valeur totale inventaire   : 1 103 MDZ
+- Nombre d'articles distincts: 31 354
+- Mouvements 2025            : 6 598
+- Ruptures totales (qté=0)   : 1 298 articles
+- Stock critique (qté ≤ 3)   : 12 900 articles
+- Pic de sorties MS          : Septembre 2025 → 581 824 unités
+- Catégorie plus haute valeur: Cat.538 → 3 296 MDZ
+- Top département            : PR.EXPL.DIV.ENTR.PUITS COL.PUITS → 1 068 MDZ
+Réponds en français, de façon concise et professionnelle. Maximum 5 phrases.`;
+
+function setQ(q){document.getElementById('ai-q').value=q;}
+
+async function askAI(){
+  const q=document.getElementById('ai-q').value.trim();
+  if(!q)return;
+  const token=localStorage.getItem('hbk_token');
+  if(!token){
+    window.location.href='Sonatrach_Login.html';
+    return;
+  }
+  const body=document.getElementById('ai-result-body');
+  const title=document.getElementById('ai-result-title');
+  const insightsWrap=document.getElementById('ai-insights');
+  body.textContent='⏳ Analyse en cours...';
+  title.textContent='Réponse IA — '+q.substring(0,40)+(q.length>40?'…':'');
+
+  try{
+    const res=await fetch(API_BASE+'/api/ai/analyze',{
+      method:'POST',
+      headers:{
+        'Content-Type':'application/json',
+        'Authorization':'Bearer '+token
+      },
+      body:JSON.stringify({question:q})
+    });
+    const data=await res.json();
+    if(!res.ok) throw new Error(data.error||'Erreur IA');
+    body.innerHTML=(data.answer||'Aucune réponse IA.').replace(/\n/g,'<br>');
+
+    const modelLine = data.modelType === 'trained-ml'
+      ? `Modèle entraîné: ${data.model || 'N/A'}`
+      : `Fallback: ${data.model || 'Moteur interne'}`;
+    title.textContent = `Réponse IA — ${modelLine}`;
+
+    const generatedInsights = [];
+    if(data.summary){
+      generatedInsights.push(`Risque moyen du stock: ${Number((data.summary.avg_risk_score||0)*100).toLocaleString('fr-FR',{maximumFractionDigits:1})}%`);
+      generatedInsights.push(`Prévision demande 30j: ${Number(data.summary.total_forecast_30d||0).toLocaleString('fr-FR',{maximumFractionDigits:0})} unités`);
+      generatedInsights.push(`Articles à risque élevé: ${Number(data.summary.high_risk_count||0).toLocaleString('fr-FR')}`);
+    }
+    if(Array.isArray(data.insights)) generatedInsights.push(...data.insights.slice(0,4));
+    if(Array.isArray(data.topRisks) && data.topRisks.length){
+      const top=data.topRisks.slice(0,3).map(x=>`${x.code} (${Math.round((x.risk_score||0)*100)}%)`).join(', ');
+      generatedInsights.push(`Top risques: ${top}`);
+    }
+
+    if(insightsWrap && generatedInsights.length){
+      insightsWrap.innerHTML = generatedInsights.slice(0,5).map((line,idx)=>`
+        <div class="insight ${idx===0?'neg':(idx===1?'neu':'pos')}"><div class="ins-dot"></div><span>${line}</span></div>
+      `).join('');
+    }
+  }catch(e){
+    body.innerHTML='Erreur IA interne. Vérifiez que vous etes connecte(e) et que le backend est actif sur http://localhost:3003.';
+  }
+}
+
+/* ════════════════════════════════════════════
+   INIT
+════════════════════════════════════════════ */
+document.addEventListener('DOMContentLoaded',()=>{
+  const token=localStorage.getItem('hbk_token');
+  if(!token){
+    window.location.href='Sonatrach_Login.html';
+    return;
+  }
+
+  const userRaw=localStorage.getItem('hbk_user');
+  if(userRaw){
+    try{
+      const user=JSON.parse(userRaw);
+      const userName=document.querySelector('.user-name');
+      const userRole=document.querySelector('.user-role');
+      const avatar=document.querySelector('.avatar');
+      if(userName) userName.textContent=user.name||'Utilisateur';
+      if(userRole) userRole.textContent=user.role||'Lecteur';
+      if(avatar){
+        const initials=(user.name||'U').split(' ').map(p=>p[0]).join('').slice(0,2).toUpperCase();
+        avatar.textContent=initials||'U';
+      }
+    }catch(_){}
+  }
+
+  apiFetch('/api/auth/me')
+    .then((me)=>{
+      if(me && me.user){
+        localStorage.setItem('hbk_user',JSON.stringify({name:me.user.name,role:me.user.role}));
+      }
+      return loadDashboardData().catch((err)=>{
+        showOfflineWarning(err);
+      });
+    })
+    .catch((err)=>{
+      // Offline fallback: do not log out if we are simulating offline mode
+      if (token === 'mock_token_123' || err.message.includes('Failed to fetch') || err.message.includes('NetworkError')) {
+        console.warn('[HBK] Backend unreachable. Running in offline simulation mode.');
+        showOfflineWarning(err);
+      } else {
+        localStorage.removeItem('hbk_token');
+        localStorage.removeItem('hbk_user');
+        window.location.href='Sonatrach_Login.html';
+      }
+    });
+
+  function showOfflineWarning(err) {
+    const body=document.getElementById('ai-result-body');
+    const title=document.getElementById('ai-result-title');
+    if(title) title.textContent='Mode Hors-Ligne (Simulation)';
+    if(body){
+      body.innerHTML='Le tableau de bord est chargé en mode local (hors-ligne). Lancez le backend (<code>npm start</code> dans <code>backend</code>) pour synchroniser les données et activer toutes les actions.';
+    }
+    console.warn('[HBK] Dashboard API unavailable:', err ? err.message : '');
+  }
+
+  const userBar=document.querySelector('.user-bar');
+  if(userBar){
+    userBar.style.cursor='pointer';
+    userBar.title='Cliquez pour vous deconnecter';
+    userBar.addEventListener('click',async ()=>{
+      if(!confirm('Voulez-vous vous deconnecter ?')) return;
+      try{
+        await apiFetch('/api/auth/logout',{method:'POST'});
+      }catch(_){}
+      localStorage.removeItem('hbk_token');
+      localStorage.removeItem('hbk_user');
+      window.location.href='Sonatrach_Login.html';
+    });
+  }
+
+  // Date
+  const d=new Date();
+  const dateEl=document.getElementById('topbar-date');
+  if(dateEl)dateEl.textContent=d.toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
+});
+</script>
+</body>
+</html>
