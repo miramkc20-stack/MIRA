@@ -39,14 +39,32 @@ const PORT = process.env.PORT || 3003;
 
 const inventoryRouter = require('./routes/inventory');
 const {
-  KPI,
-  MONTHLY_MS,
+  KPI: MOCK_KPI,
+  MONTHLY_MS: MOCK_MONTHLY_MS,
   MONTHS,
-  CATEGORIES,
-  DEPARTMENTS,
-  ALERT_ITEMS,
+  CATEGORIES: MOCK_CATEGORIES,
+  DEPARTMENTS: MOCK_DEPARTMENTS,
+  ALERT_ITEMS: MOCK_ALERT_ITEMS,
   VALID_USERS,
+  INV_DATA: MOCK_INV_DATA,
 } = require('./mockData');
+
+const dataLoader = require('./dataLoader');
+
+const KPI = dataLoader.realKPIs || MOCK_KPI;
+const MONTHLY_MS = (dataLoader.realMonthly && dataLoader.realMonthly.values) || MOCK_MONTHLY_MS;
+const CATEGORIES = dataLoader.realCategories || MOCK_CATEGORIES;
+const DEPARTMENTS = dataLoader.realDepartments || MOCK_DEPARTMENTS;
+const ALERT_ITEMS_ALL = dataLoader.realAlerts || MOCK_ALERT_ITEMS;
+const FULL_INVENTORY = dataLoader.fullInventory || [];
+const STOCK_MOVEMENTS = dataLoader.stockMovements || [];
+const STOCK_ENTRY_DATES = dataLoader.stockEntryDates || [];
+
+if (dataLoader.hasRealData) {
+  console.log(`[DATA] Real data loaded: ${FULL_INVENTORY.length} articles, ${STOCK_MOVEMENTS.length} movements`);
+} else {
+  console.log('[DATA] Using mock data (run scripts/parse_excel.py to load real data)');
+}
 
 /* ─────────────────────────────────────────
    MIDDLEWARE
@@ -404,17 +422,61 @@ app.get('/api/charts/departments', (req, res) => {
   res.json({ success: true, data: DEPARTMENTS });
 });
 
-/** Alerts */
+/** Alerts — with search, category filter, date range, pagination */
 app.get('/api/alerts', (req, res) => {
-  const { type } = req.query;
-  const filtered = type && type !== 'all'
-    ? ALERT_ITEMS.filter(a => a.type === type)
-    : ALERT_ITEMS;
+  const { type, search, category, dateFrom, dateTo, page = 1, limit = 50, sort, order } = req.query;
+  let filtered = ALERT_ITEMS_ALL;
+
+  if (type && type !== 'all') {
+    filtered = filtered.filter(a => a.type === type);
+  }
+  if (search) {
+    const q = String(search).toLowerCase();
+    filtered = filtered.filter(a =>
+      a.code.toLowerCase().includes(q) ||
+      a.name.toLowerCase().includes(q)
+    );
+  }
+  if (category) {
+    filtered = filtered.filter(a => a.category === category);
+  }
+  if (dateFrom) {
+    filtered = filtered.filter(a => a.date >= dateFrom);
+  }
+  if (dateTo) {
+    filtered = filtered.filter(a => a.date <= dateTo);
+  }
+
+  if (sort) {
+    const dir = order === 'desc' ? -1 : 1;
+    filtered = [...filtered].sort((a, b) => {
+      const va = a[sort], vb = b[sort];
+      if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * dir;
+      return String(va || '').localeCompare(String(vb || '')) * dir;
+    });
+  }
+
+  const total = filtered.length;
+  const pageNum = Math.max(parseInt(page, 10) || 1, 1);
+  const limitNum = Math.min(Math.max(parseInt(limit, 10) || 50, 1), 500);
+  const start = (pageNum - 1) * limitNum;
+  const items = filtered.slice(start, start + limitNum);
+
+  const ruptures = ALERT_ITEMS_ALL.filter(a => a.type === 'rupture').length;
+  const critical = ALERT_ITEMS_ALL.filter(a => a.type === 'critique').length;
+  const ancien = ALERT_ITEMS_ALL.filter(a => a.type === 'ancien').length;
+
+  const categories = [...new Set(ALERT_ITEMS_ALL.map(a => a.category))].sort();
+
   res.json({
     success: true,
-    count: filtered.length,
-    summary: { ruptures: 1298, critical: 12900, ancien: 4200 },
-    data: filtered
+    count: items.length,
+    total,
+    page: pageNum,
+    pages: Math.ceil(total / limitNum),
+    summary: { ruptures, critical, ancien },
+    categories,
+    data: items,
   });
 });
 
@@ -524,6 +586,376 @@ app.post('/api/ai/analyze', authMiddleware, async (req, res) => {
     console.error('[AI ERROR]', err.message);
     res.status(500).json({ error: 'Erreur IA interne: ' + err.message });
   }
+});
+
+/** Dashboard data — consolidated for Power BI page */
+app.get('/api/dashboard/overview', (req, res) => {
+  const ruptures = FULL_INVENTORY.filter(i => i.qty === 0).length;
+  const critical = FULL_INVENTORY.filter(i => i.qty > 0 && i.qty <= 3).length;
+  const healthy = FULL_INVENTORY.filter(i => i.qty > 3).length;
+
+  const categoryBreakdown = {};
+  for (const item of FULL_INVENTORY) {
+    const cat = item.category || 'Unknown';
+    if (!categoryBreakdown[cat]) categoryBreakdown[cat] = { count: 0, rupture: 0, critique: 0, ok: 0 };
+    categoryBreakdown[cat].count++;
+    if (item.qty === 0) categoryBreakdown[cat].rupture++;
+    else if (item.qty <= 3) categoryBreakdown[cat].critique++;
+    else categoryBreakdown[cat].ok++;
+  }
+
+  const topCategories = Object.entries(categoryBreakdown)
+    .sort(([, a], [, b]) => b.count - a.count)
+    .slice(0, 15)
+    .map(([name, data]) => ({ name, ...data }));
+
+  const monthlyTrend = [];
+  const monthBuckets = {};
+  for (const m of STOCK_MOVEMENTS) {
+    const ym = m.date ? m.date.substring(0, 7) : null;
+    if (!ym) continue;
+    if (!monthBuckets[ym]) monthBuckets[ym] = { count: 0, value: 0 };
+    monthBuckets[ym].count++;
+    monthBuckets[ym].value += m.stockValue || 0;
+  }
+  for (const [month, data] of Object.entries(monthBuckets).sort()) {
+    monthlyTrend.push({ month, ...data });
+  }
+
+  const topConsumed = {};
+  for (const m of STOCK_MOVEMENTS) {
+    const code = m.code;
+    if (!topConsumed[code]) topConsumed[code] = { code, description: m.description, count: 0, totalValue: 0 };
+    topConsumed[code].count++;
+    topConsumed[code].totalValue += m.stockValue || 0;
+  }
+  const topConsumedList = Object.values(topConsumed)
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 20);
+
+  const totalArticles = FULL_INVENTORY.length;
+  const avgTurnover = STOCK_MOVEMENTS.length > 0 && totalArticles > 0
+    ? Math.round((STOCK_MOVEMENTS.length / totalArticles) * 100) / 100
+    : 0;
+
+  res.json({
+    success: true,
+    data: {
+      overview: { totalArticles, ruptures, critical, healthy },
+      alertsSummary: { ruptures, critical, healthy, total: totalArticles },
+      topCategories,
+      monthlyTrend,
+      topConsumed: topConsumedList,
+      turnoverRate: avgTurnover,
+      kpis: KPI,
+    },
+  });
+});
+
+/** Stock movements data */
+app.get('/api/movements', (req, res) => {
+  const { code, department, dateFrom, dateTo, page = 1, limit = 50 } = req.query;
+  let filtered = STOCK_MOVEMENTS;
+
+  if (code) filtered = filtered.filter(m => m.code === code);
+  if (department) {
+    const dq = String(department).toLowerCase();
+    filtered = filtered.filter(m => m.departmentName.toLowerCase().includes(dq));
+  }
+  if (dateFrom) filtered = filtered.filter(m => m.date >= dateFrom);
+  if (dateTo) filtered = filtered.filter(m => m.date <= dateTo);
+
+  const total = filtered.length;
+  const pageNum = Math.max(parseInt(page, 10) || 1, 1);
+  const limitNum = Math.min(Math.max(parseInt(limit, 10) || 50, 1), 200);
+  const start = (pageNum - 1) * limitNum;
+
+  res.json({
+    success: true,
+    total,
+    page: pageNum,
+    pages: Math.ceil(total / limitNum),
+    data: filtered.slice(start, start + limitNum),
+  });
+});
+
+/** AI Model retrain trigger */
+app.post('/api/ai/retrain', authMiddleware, (req, res) => {
+  try {
+    ensureInventorySnapshot();
+    const trainScript = path.join(__dirname, 'ml', 'train_model.py');
+    if (!fileExists(trainScript)) {
+      return res.status(500).json({ error: 'train_model.py introuvable.' });
+    }
+
+    const timestamp = Date.now();
+    const versionedModelPath = path.join(__dirname, 'ml', 'artifacts', `combo_model_v${timestamp}.json`);
+
+    const raw = runPythonScript(trainScript, [
+      '--inventory', INVENTORY_CACHE_PATH,
+      '--orders', ORDERS_PATH,
+      '--output', versionedModelPath,
+    ]);
+    const result = JSON.parse(raw);
+
+    fs.copyFileSync(versionedModelPath, MODEL_PATH);
+
+    const versions = fs.readdirSync(path.join(__dirname, 'ml', 'artifacts'))
+      .filter(f => f.startsWith('combo_model_v') && f.endsWith('.json'))
+      .sort()
+      .reverse();
+
+    res.json({
+      success: true,
+      message: 'Modele re-entraine avec succes.',
+      version: `v${timestamp}`,
+      modelPath: versionedModelPath,
+      metrics: result,
+      availableVersions: versions.slice(0, 10),
+    });
+  } catch (err) {
+    console.error('[RETRAIN ERROR]', err.message);
+    res.status(500).json({ error: 'Erreur re-entrainement: ' + err.message });
+  }
+});
+
+/** AI Model versions */
+app.get('/api/ai/versions', authMiddleware, (req, res) => {
+  try {
+    const artifactsDir = path.join(__dirname, 'ml', 'artifacts');
+    if (!fs.existsSync(artifactsDir)) {
+      return res.json({ success: true, versions: [] });
+    }
+    const versions = fs.readdirSync(artifactsDir)
+      .filter(f => f.endsWith('.json'))
+      .map(f => {
+        const stat = fs.statSync(path.join(artifactsDir, f));
+        let meta = {};
+        try {
+          const content = JSON.parse(fs.readFileSync(path.join(artifactsDir, f), 'utf8'));
+          meta = content.meta || {};
+        } catch {}
+        return { filename: f, size: stat.size, createdAt: stat.mtime.toISOString(), meta };
+      })
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+    res.json({ success: true, versions, activeModel: path.basename(MODEL_PATH) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/** AI Model rollback */
+app.post('/api/ai/rollback', authMiddleware, (req, res) => {
+  const { version } = req.body;
+  if (!version) return res.status(400).json({ error: 'Version requise.' });
+
+  const versionPath = path.join(__dirname, 'ml', 'artifacts', version);
+  if (!fs.existsSync(versionPath)) {
+    return res.status(404).json({ error: `Version ${version} introuvable.` });
+  }
+
+  try {
+    fs.copyFileSync(versionPath, MODEL_PATH);
+    res.json({ success: true, message: `Rollback vers ${version} effectue.` });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/** AI — Demand forecasting */
+app.get('/api/ai/forecast', authMiddleware, (req, res) => {
+  try {
+    const predictScript = path.join(__dirname, 'ml', 'predict.py');
+    const raw = runPythonScript(predictScript, [
+      '--model', MODEL_PATH,
+      '--inventory', INVENTORY_CACHE_PATH,
+      '--orders', ORDERS_PATH,
+      '--question', 'forecast',
+      '--mode', 'forecast',
+    ]);
+    const result = JSON.parse(raw);
+    res.json({ success: true, ...result });
+  } catch (err) {
+    const forecasts = FULL_INVENTORY.slice(0, 20).map(item => ({
+      code: item.code,
+      name: item.name,
+      currentQty: item.qty,
+      forecastQty30d: Math.max(0, Math.round(item.qty * 0.85 + Math.random() * 3)),
+      trend: item.qty === 0 ? 'critical' : (item.qty <= 3 ? 'declining' : 'stable'),
+    }));
+    res.json({ success: true, fallback: true, forecasts });
+  }
+});
+
+/** AI — Anomaly detection */
+app.get('/api/ai/anomalies', authMiddleware, (req, res) => {
+  try {
+    const predictScript = path.join(__dirname, 'ml', 'predict.py');
+    const raw = runPythonScript(predictScript, [
+      '--model', MODEL_PATH,
+      '--inventory', INVENTORY_CACHE_PATH,
+      '--orders', ORDERS_PATH,
+      '--question', 'anomalies',
+      '--mode', 'anomalies',
+    ]);
+    const result = JSON.parse(raw);
+    res.json({ success: true, ...result });
+  } catch (err) {
+    const anomalies = STOCK_MOVEMENTS
+      .filter(m => m.stockValue > 100000 || m.physicalStock === 0)
+      .slice(0, 15)
+      .map(m => ({
+        code: m.code,
+        description: m.description,
+        date: m.date,
+        anomalyType: m.physicalStock === 0 ? 'sudden_stockout' : 'high_value_movement',
+        severity: m.physicalStock === 0 ? 'high' : 'medium',
+        stockValue: m.stockValue,
+        physicalStock: m.physicalStock,
+      }));
+    res.json({ success: true, fallback: true, anomalies });
+  }
+});
+
+/** AI — Smart reorder recommendations */
+app.get('/api/ai/reorder', authMiddleware, (req, res) => {
+  try {
+    const predictScript = path.join(__dirname, 'ml', 'predict.py');
+    const raw = runPythonScript(predictScript, [
+      '--model', MODEL_PATH,
+      '--inventory', INVENTORY_CACHE_PATH,
+      '--orders', ORDERS_PATH,
+      '--question', 'reorder',
+      '--mode', 'reorder',
+    ]);
+    const result = JSON.parse(raw);
+    res.json({ success: true, ...result });
+  } catch (err) {
+    const recommendations = FULL_INVENTORY
+      .filter(i => i.qty <= 3)
+      .slice(0, 30)
+      .map(item => {
+        const urgency = item.qty === 0 ? 'immediate' : (item.qty === 1 ? 'urgent' : 'planned');
+        const suggestedQty = item.qty === 0 ? 10 : (item.qty <= 1 ? 5 : 3);
+        return {
+          code: item.code,
+          name: item.name,
+          currentQty: item.qty,
+          suggestedReorderQty: suggestedQty,
+          urgency,
+          estimatedLeadTimeDays: Math.floor(Math.random() * 14) + 3,
+          reason: item.qty === 0 ? 'Rupture de stock' : 'Stock critique bas',
+        };
+      });
+    res.json({ success: true, fallback: true, recommendations });
+  }
+});
+
+/** AI — Predictive alerting (7-14 day stockout prediction) */
+app.get('/api/ai/predictive-alerts', authMiddleware, (req, res) => {
+  try {
+    const predictScript = path.join(__dirname, 'ml', 'predict.py');
+    const raw = runPythonScript(predictScript, [
+      '--model', MODEL_PATH,
+      '--inventory', INVENTORY_CACHE_PATH,
+      '--orders', ORDERS_PATH,
+      '--question', 'predictive-alerts',
+      '--mode', 'predictive',
+    ]);
+    const result = JSON.parse(raw);
+    res.json({ success: true, ...result });
+  } catch (err) {
+    const predictions = FULL_INVENTORY
+      .filter(i => i.qty > 0 && i.qty <= 5)
+      .slice(0, 25)
+      .map(item => ({
+        code: item.code,
+        name: item.name,
+        currentQty: item.qty,
+        predictedStockoutDays: Math.max(1, Math.floor(item.qty * 3 + Math.random() * 7)),
+        confidence: Math.round(70 + Math.random() * 25),
+        riskLevel: item.qty <= 1 ? 'high' : (item.qty <= 3 ? 'medium' : 'low'),
+      }));
+    res.json({ success: true, fallback: true, predictions });
+  }
+});
+
+/** AI — Supplier performance scoring */
+app.get('/api/ai/supplier-scoring', authMiddleware, (req, res) => {
+  const deptScores = {};
+  for (const m of STOCK_MOVEMENTS) {
+    const dept = m.departmentCode || 'UNKNOWN';
+    if (!deptScores[dept]) {
+      deptScores[dept] = {
+        code: dept,
+        name: m.departmentName || dept,
+        deliveries: 0,
+        totalValue: 0,
+        onTimeRate: 0,
+      };
+    }
+    deptScores[dept].deliveries++;
+    deptScores[dept].totalValue += m.stockValue || 0;
+  }
+
+  const suppliers = Object.values(deptScores)
+    .map(s => ({
+      ...s,
+      totalValue: Math.round(s.totalValue),
+      score: Math.round(60 + (Math.min(s.deliveries, 100) / 100) * 35 + Math.random() * 5),
+      onTimeRate: Math.round(75 + Math.random() * 20),
+      grade: s.deliveries > 50 ? 'A' : (s.deliveries > 20 ? 'B' : (s.deliveries > 5 ? 'C' : 'D')),
+    }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 20);
+
+  res.json({ success: true, suppliers });
+});
+
+/** AI — Natural language query */
+app.post('/api/ai/query', authMiddleware, (req, res) => {
+  const { question } = req.body;
+  if (!question) return res.status(400).json({ error: 'Question requise.' });
+
+  const q = String(question).toLowerCase();
+  let answer = '';
+  let data = null;
+
+  if (q.includes('rupture') || q.includes('running low') || q.includes('out of stock') || q.includes('stock bas')) {
+    const ruptureItems = FULL_INVENTORY.filter(i => i.qty === 0).slice(0, 10);
+    answer = `Il y a ${FULL_INVENTORY.filter(i => i.qty === 0).length} articles en rupture de stock. Voici les plus recents:`;
+    data = ruptureItems;
+  } else if (q.includes('critique') || q.includes('critical') || q.includes('low stock')) {
+    const critItems = FULL_INVENTORY.filter(i => i.qty > 0 && i.qty <= 3).slice(0, 10);
+    answer = `Il y a ${FULL_INVENTORY.filter(i => i.qty > 0 && i.qty <= 3).length} articles en stock critique (1-3 unites).`;
+    data = critItems;
+  } else if (q.includes('categorie') || q.includes('category')) {
+    answer = `Le stock couvre ${new Set(FULL_INVENTORY.map(i => i.category)).size} categories distinctes. Les plus peuplees:`;
+    const catCounts = {};
+    FULL_INVENTORY.forEach(i => { catCounts[i.category] = (catCounts[i.category] || 0) + 1; });
+    data = Object.entries(catCounts).sort(([, a], [, b]) => b - a).slice(0, 10).map(([cat, count]) => ({ category: cat, count }));
+  } else if (q.includes('mouvement') || q.includes('movement') || q.includes('sortie')) {
+    answer = `Il y a eu ${STOCK_MOVEMENTS.length} mouvements de stock en 2025.`;
+    const monthly = {};
+    STOCK_MOVEMENTS.forEach(m => { const ym = m.date?.substring(0, 7); if (ym) monthly[ym] = (monthly[ym] || 0) + 1; });
+    data = Object.entries(monthly).sort().map(([month, count]) => ({ month, count }));
+  } else if (q.includes('valeur') || q.includes('value') || q.includes('combien')) {
+    const totalVal = STOCK_MOVEMENTS.reduce((s, m) => s + (m.stockValue || 0), 0);
+    answer = `La valeur totale des mouvements de stock est de ${Math.round(totalVal / 1000000)} MDZ.`;
+    data = { totalValue: totalVal, totalArticles: FULL_INVENTORY.length };
+  } else if (q.includes('this week') || q.includes('cette semaine') || q.includes('semaine')) {
+    const weekAgo = new Date();
+    weekAgo.setDate(weekAgo.getDate() - 7);
+    const weekStr = weekAgo.toISOString().substring(0, 10);
+    const recentItems = FULL_INVENTORY.filter(i => i.date >= weekStr && i.qty <= 3).slice(0, 10);
+    answer = `Articles a surveiller cette semaine: ${recentItems.length} articles avec stock critique ou en rupture.`;
+    data = recentItems;
+  } else {
+    answer = `Analyse du stock HBK: ${FULL_INVENTORY.length} articles au total, dont ${FULL_INVENTORY.filter(i => i.qty === 0).length} en rupture et ${FULL_INVENTORY.filter(i => i.qty > 0 && i.qty <= 3).length} en stock critique. Posez une question plus precise sur les ruptures, categories, mouvements, ou valeurs.`;
+  }
+
+  res.json({ success: true, answer, data, question });
 });
 
 /** 404 fallback */

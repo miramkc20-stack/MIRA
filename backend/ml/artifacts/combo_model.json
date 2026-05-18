@@ -1,53 +1,75 @@
 {
   "meta": {
-    "model_name": "HBK-Combo-RiskForecast-v1",
-    "trained_at": "2026-05-03T18:37:41.202043+00:00",
-    "training_samples": 576,
-    "test_samples": 144,
+    "model_name": "HBK-Combo-RiskForecast-v2",
+    "trained_at": "2026-05-18T17:22:00.403031+00:00",
+    "training_samples": 215795,
+    "test_samples": 53949,
     "features": [
-      "bias",
-      "qty",
+      "qty_normalized",
       "days_since_move",
-      "orders_count",
-      "family_code_norm",
+      "orders_count_normalized",
+      "family_code_normalized",
       "is_zero",
-      "is_low"
+      "is_low",
+      "is_critical",
+      "log_qty",
+      "days_squared"
     ],
     "algo": {
-      "risk": "LogisticRegressionScratch",
-      "forecast": "LinearRegressionScratch"
-    }
+      "risk": "XGBClassifier",
+      "forecast": "RandomForestRegressor",
+      "anomaly": "IsolationForest"
+    },
+    "sklearn_version": true,
+    "pickle_path": "ml/artifacts/combo_model.pkl"
   },
   "risk_model": {
-    "weights": [
-      -0.045160257006038644,
-      -0.26672280969287815,
-      -0.06539013749021233,
-      0.02330195411699355,
-      0.023516997663382274,
-      0.24885218988436728,
-      0.25620373850010436
-    ],
     "metrics": {
-      "accuracy": 0.9792,
-      "precision": 0.9825,
-      "recall": 0.9655,
-      "f1": 0.9739
+      "accuracy": 0.9662,
+      "precision": 0.9862,
+      "recall": 0.9289,
+      "f1": 0.9567,
+      "confusion_matrix": [
+        [
+          31970,
+          282
+        ],
+        [
+          1542,
+          20155
+        ]
+      ]
+    },
+    "feature_importance": {
+      "qty_normalized": 0.748,
+      "days_since_move": 0.0055,
+      "orders_count_normalized": 0.2433,
+      "family_code_normalized": 0.001,
+      "is_zero": 0.0,
+      "is_low": 0.0,
+      "is_critical": 0.0021,
+      "log_qty": 0.0,
+      "days_squared": 0.0
     }
   },
   "forecast_model": {
-    "weights": [
-      0.6811530273802424,
-      0.12014580987027842,
-      0.4983962238754435,
-      0.12997829445432163,
-      0.517584593515548,
-      0.24714892571377228,
-      0.2031577096985118
-    ],
     "metrics": {
-      "mae": 4.1739,
-      "rmse": 5.2187
+      "mae": 0.5544,
+      "rmse": 0.6476
+    },
+    "feature_importance": {
+      "qty_normalized": 0.0731,
+      "days_since_move": 0.0001,
+      "orders_count_normalized": 0.8003,
+      "family_code_normalized": 0.0001,
+      "is_zero": 0.0377,
+      "is_low": 0.0087,
+      "is_critical": 0.0038,
+      "log_qty": 0.0762,
+      "days_squared": 0.0001
     }
+  },
+  "anomaly_model": {
+    "anomaly_rate": 0.049
   }
 }
